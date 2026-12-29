@@ -7,7 +7,9 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
+from dotenv import load_dotenv
 
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 USE_POSTGRES = bool(DATABASE_URL)
 
@@ -53,7 +55,10 @@ def connect() -> Connection:
             from psycopg.rows import dict_row
         except ImportError as exc:
             raise RuntimeError("PostgreSQL support requires psycopg[binary]. Install backend requirements.") from exc
-        connection = psycopg.connect(DATABASE_URL, connect_timeout=10, row_factory=dict_row)
+        conninfo = DATABASE_URL
+        if conninfo.startswith(("postgres://", "postgresql://")) and "sslmode=" not in conninfo:
+            conninfo += ("&" if "?" in conninfo else "?") + "sslmode=require"
+        connection = psycopg.connect(conninfo, connect_timeout=10, row_factory=dict_row)
         return Connection(connection)
     path = Path(os.getenv("PRAVAHA_AUTH_DB", Path(__file__).resolve().parent.parent / ".data" / "users.sqlite3"))
     path.parent.mkdir(parents=True, exist_ok=True)
