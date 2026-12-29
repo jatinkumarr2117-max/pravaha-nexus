@@ -7,6 +7,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 from typing import Any
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import RedirectResponse
+import httpx
+from urllib.parse import urlencode, quote
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr, Field
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -64,6 +67,13 @@ def init_auth_db():
         for name, definition in migrations.items():
             if name not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
+        db.execute("""CREATE TABLE IF NOT EXISTS oauth_accounts (
+            provider TEXT NOT NULL CHECK(provider IN ('google','github')),
+            provider_user_id TEXT NOT NULL,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY(provider, provider_user_id),
+            UNIQUE(provider, user_id))""")
 
 def _hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
@@ -165,7 +175,7 @@ def decode_token(token: str):
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if request.method == "OPTIONS" or not path.startswith("/api/") or path in {"/api/health","/api/auth/login","/api/auth/register","/api/auth/verify-email","/api/auth/forgot-password","/api/auth/reset-password"}:
+        if request.method == "OPTIONS" or not path.startswith("/api/") or path in {"/api/health","/api/auth/login","/api/auth/register","/api/auth/verify-email","/api/auth/forgot-password","/api/auth/reset-password"} or path.startswith("/api/auth/oauth/"):
             return await call_next(request)
         scheme,_,token = request.headers.get("Authorization","").partition(" ")
         claims = decode_token(token) if scheme.lower()=="bearer" and token else None
@@ -359,5 +369,165 @@ def reset_password(body: ResetPasswordBody, token: str):
         db.execute("UPDATE users SET password_hash=?,reset_token_hash=NULL,reset_expires=NULL,session_version=session_version+1,updated_at=? WHERE id=?",
                    (_hash_password(body.password), datetime.now(timezone.utc).isoformat(), row["id"]))
     return {"message": "Password updated. Sign in with your new password."}
+
+
+OAUTH_PROVIDERS = {
+    "google": {
+        "client_id_env": "GOOGLE_CLIENT_ID",
+        "client_secret_env": "GOOGLE_CLIENT_SECRET",
+        "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
+        "token_url": "https://oauth2.googleapis.com/token",
+        "redirect_path": "/api/auth/oauth/google/callback",
+    },
+    "github": {
+        "client_id_env": "GITHUB_CLIENT_ID",
+        "client_secret_env": "GITHUB_CLIENT_SECRET",
+        "authorize_url": "https://github.com/login/oauth/authorize",
+        "token_url": "https://github.com/login/oauth/access_token",
+        "redirect_path": "/api/auth/oauth/github/callback",
+    },
+}
+OAUTH_STATE_COOKIE = "pravaha_oauth_state"
+
+def _oauth_redirect_uri(provider: str, request: Request) -> str:
+    configured = os.getenv("OAUTH_REDIRECT_BASE_URL", "").strip().rstrip("/")
+    base = configured or f"{request.url.scheme}://{request.url.netloc}"
+    return base + OAUTH_PROVIDERS[provider]["redirect_path"]
+
+def _oauth_frontend_url(fragment: str) -> str:
+    return os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/") + "/#" + fragment
+
+def _oauth_user(provider: str, provider_user_id: str, email: str, full_name: str):
+    """Resolve a verified provider identity and link it to one local account."""
+    init_auth_db()
+    email = email.strip().lower()
+    if not email or not provider_user_id:
+        raise HTTPException(400, "The identity provider did not return a usable verified email.")
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect() as db:
+        linked = db.execute(
+            "SELECT u.* FROM oauth_accounts a JOIN users u ON u.id=a.user_id WHERE a.provider=? AND a.provider_user_id=?",
+            (provider, provider_user_id)).fetchone()
+        if linked:
+            user = dict(linked)
+        else:
+            existing = db.execute("SELECT * FROM users WHERE email=? COLLATE NOCASE", (email,)).fetchone()
+            if existing:
+                user = dict(existing)
+                if not user["is_active"]:
+                    raise HTTPException(403, "This PRAVAHA NEXUS account is suspended. Contact an administrator.")
+                # Provider email was independently verified before this function is called.
+                db.execute("UPDATE users SET email_verified=1,verification_token_hash=NULL,verification_expires=NULL,updated_at=? WHERE id=?",
+                           (now, user["id"]))
+            else:
+                user_id = secrets.token_urlsafe(18)
+                random_password = secrets.token_urlsafe(48)
+                user = {"id": user_id, "email": email, "full_name": full_name.strip() or email.split("@")[0],
+                        "role": "Operator", "password_hash": _hash_password(random_password),
+                        "is_active": 1, "created_at": now, "updated_at": now, "last_login": None,
+                        "session_version": 0, "email_verified": 1}
+                db.execute("""INSERT INTO users
+                    (id,email,full_name,role,password_hash,is_active,created_at,updated_at,last_login,session_version,email_verified)
+                    VALUES (:id,:email,:full_name,:role,:password_hash,:is_active,:created_at,:updated_at,:last_login,:session_version,:email_verified)""", user)
+            try:
+                db.execute("INSERT INTO oauth_accounts(provider,provider_user_id,user_id,created_at) VALUES(?,?,?,?)",
+                           (provider, provider_user_id, user["id"], now))
+            except sqlite3.IntegrityError:
+                linked = db.execute(
+                    "SELECT u.* FROM oauth_accounts a JOIN users u ON u.id=a.user_id WHERE a.provider=? AND a.provider_user_id=?",
+                    (provider, provider_user_id)).fetchone()
+                if not linked:
+                    raise HTTPException(409, "This identity is already linked to another account.")
+                user = dict(linked)
+        if not user["is_active"]:
+            raise HTTPException(403, "This PRAVAHA NEXUS account is suspended. Contact an administrator.")
+        db.execute("UPDATE users SET last_login=?,updated_at=? WHERE id=?", (now, now, user["id"]))
+        user["last_login"] = now
+    return user
+
+@router.get("/oauth/{provider}")
+def oauth_start(provider: str, request: Request):
+    if provider not in OAUTH_PROVIDERS:
+        raise HTTPException(404, "Unsupported sign-in provider.")
+    config = OAUTH_PROVIDERS[provider]
+    client_id = os.getenv(config["client_id_env"], "").strip()
+    client_secret = os.getenv(config["client_secret_env"], "").strip()
+    if not client_id or not client_secret:
+        raise HTTPException(503, f"{provider.title()} sign-in is not configured by the administrator yet.")
+    state = secrets.token_urlsafe(32)
+    params = {"client_id": client_id, "redirect_uri": _oauth_redirect_uri(provider, request),
+              "response_type": "code", "scope": "openid email profile" if provider == "google" else "read:user user:email",
+              "state": state}
+    response = RedirectResponse(OAUTH_PROVIDERS[provider]["authorize_url"] + "?" + urlencode(params), status_code=302)
+    response.set_cookie(OAUTH_STATE_COOKIE, state, max_age=600, httponly=True, secure=request.url.scheme == "https",
+                        samesite="lax", path="/api/auth/oauth")
+    return response
+
+@router.get("/oauth/{provider}/callback")
+def oauth_callback(provider: str, request: Request, code: str | None = None, state: str | None = None,
+                   error: str | None = None):
+    response_url = _oauth_frontend_url("oauth_error=" + quote("Social sign-in was cancelled or could not be completed."))
+    try:
+        if provider not in OAUTH_PROVIDERS:
+            raise HTTPException(404, "Unsupported sign-in provider.")
+        if error:
+            raise HTTPException(400, "Social sign-in was cancelled at the provider.")
+        cookie_state = request.cookies.get(OAUTH_STATE_COOKIE, "")
+        if not code or not state or not cookie_state or not hmac.compare_digest(state, cookie_state):
+            raise HTTPException(400, "OAuth state validation failed. Please try signing in again.")
+        config = OAUTH_PROVIDERS[provider]
+        client_id = os.getenv(config["client_id_env"], "").strip()
+        client_secret = os.getenv(config["client_secret_env"], "").strip()
+        if not client_id or not client_secret:
+            raise HTTPException(503, "Social sign-in is not configured by the administrator.")
+        redirect_uri = _oauth_redirect_uri(provider, request)
+        with httpx.Client(timeout=15.0, follow_redirects=False) as client:
+            token_response = client.post(config["token_url"], data={
+                "client_id": client_id, "client_secret": client_secret, "code": code,
+                "redirect_uri": redirect_uri, "grant_type": "authorization_code"})
+            token_response.raise_for_status()
+            token_data = token_response.json()
+            access_token = token_data.get("access_token")
+            if not access_token:
+                raise HTTPException(401, "The identity provider did not issue an access token.")
+            headers = {"Authorization": "Bearer " + access_token, "Accept": "application/vnd.github+json"}
+            if provider == "google":
+                identity_response = client.get("https://openidconnect.googleapis.com/v1/userinfo",
+                                               headers={"Authorization": "Bearer " + access_token})
+                identity_response.raise_for_status()
+                identity = identity_response.json()
+                if identity.get("email_verified") is not True:
+                    raise HTTPException(403, "Google must confirm your email address before sign-in.")
+                provider_user_id = str(identity.get("sub", ""))
+                email = str(identity.get("email", ""))
+                full_name = str(identity.get("name") or identity.get("given_name") or "")
+            else:
+                identity_response = client.get("https://api.github.com/user", headers=headers)
+                identity_response.raise_for_status()
+                identity = identity_response.json()
+                provider_user_id = str(identity.get("id", ""))
+                full_name = str(identity.get("name") or identity.get("login") or "")
+                email_response = client.get("https://api.github.com/user/emails", headers=headers)
+                email_response.raise_for_status()
+                verified_emails = [item for item in email_response.json()
+                                   if item.get("verified") is True and item.get("primary") is True]
+                if not verified_emails:
+                    verified_emails = [item for item in email_response.json()
+                                       if item.get("verified") is True]
+                email = str(verified_emails[0].get("email", "")) if verified_emails else ""
+                if not email:
+                    raise HTTPException(403, "Add and verify an email address in GitHub before signing in.")
+        user = _oauth_user(provider, provider_user_id, email, full_name)
+        jwt_token, _ = issue_token(user, remember_me=False)
+        response_url = _oauth_frontend_url("oauth_token=" + quote(jwt_token))
+    except HTTPException as exc:
+        response_url = _oauth_frontend_url("oauth_error=" + quote(str(exc.detail)))
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        response_url = _oauth_frontend_url("oauth_error=" + quote("The identity provider could not complete sign-in. Please retry."))
+    response = RedirectResponse(response_url, status_code=303)
+    response.delete_cookie(OAUTH_STATE_COOKIE, path="/api/auth/oauth", secure=request.url.scheme == "https",
+                           httponly=True, samesite="lax")
+    return response
+
 
 init_auth_db()
