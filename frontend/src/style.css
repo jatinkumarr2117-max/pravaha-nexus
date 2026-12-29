@@ -108,3 +108,17 @@ table tbody tr{transition:background .2s,transform .2s}table tbody tr:hover{back
 .auth-root.light .auth-success{color:#176346;background:#e5f8ee;border-color:#a5ddbd}
 .auth-root.light .auth-text-link,.auth-root.light .auth-switch button{color:#16764f}
 @media(max-width:680px){.auth-form-page .login-panel{max-height:none;overflow:visible}.auth-form-page .login-panel-wrap{padding-top:22px}.auth-form-page .login-story-core{margin:20px 0 8px}.auth-form-page .login-story-core h1{font-size:32px}.auth-form-page .login-assurance{display:none}.auth-form-page .login-panel-head{margin-bottom:18px}.auth-form-page .login-form{gap:13px}.auth-form-page .login-options{align-items:flex-start}.auth-form-page .login-options .auth-text-link{font-size:9px}}
+
+
+/* Social identity providers */
+.oauth-stack{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 15px}
+.oauth-button{min-height:46px;display:flex;align-items:center;justify-content:center;gap:9px;padding:0 12px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.045);color:var(--text);font:inherit;font-size:10px;font-weight:750;cursor:pointer;transition:transform .22s,border-color .22s,background .22s,box-shadow .22s}
+.oauth-button:hover{transform:translateY(-2px);border-color:#69dcb18a;background:rgba(98,230,180,.08);box-shadow:0 8px 24px #0002}
+.oauth-button>span:nth-child(2){white-space:nowrap}
+.oauth-button>svg:last-child{opacity:.55;margin-left:auto}
+.oauth-google-mark{width:19px;height:19px;display:grid;place-items:center;border-radius:50%;background:#fff;color:#4285f4;font-family:Arial,sans-serif;font-size:14px;font-weight:900}
+.auth-divider{display:flex;align-items:center;gap:10px;margin:1px 0 16px;color:var(--muted);font-size:8px;font-weight:800;letter-spacing:1.4px}
+.auth-divider span{height:1px;flex:1;background:var(--line)}
+.auth-root.light .oauth-button{background:#fff;color:#1b3027;border-color:#dce8e1}
+.auth-root.light .oauth-button:hover{background:#f0faf5;border-color:#7fc6a5}
+@media(max-width:420px){.oauth-stack{grid-template-columns:1fr}.oauth-button{min-height:44px}}
