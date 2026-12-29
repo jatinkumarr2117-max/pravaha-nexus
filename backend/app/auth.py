@@ -1,6 +1,7 @@
 from __future__ import annotations
 import base64, hashlib, hmac, json, os, secrets, sqlite3, time
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from fastapi import APIRouter, HTTPException, Request
@@ -31,11 +32,19 @@ PBKDF2_ROUNDS = 600_000
 ROLES = {"Admin", "Engineer", "Operator"}
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
+@contextmanager
 def _connect():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DB_PATH, timeout=10)
     db.row_factory = sqlite3.Row
-    return db
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 def init_auth_db():
     with _connect() as db:
@@ -43,7 +52,10 @@ def init_auth_db():
             id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
             full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
             password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT)""")
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT, session_version INTEGER NOT NULL DEFAULT 0)""")
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
+        if "session_version" not in columns:
+            db.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
 
 def _hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
@@ -93,7 +105,7 @@ def create_user(email: str, password: str, full_name: str, role: str):
     user = {"id":secrets.token_urlsafe(18), "email":email,
             "full_name":full_name.strip() or email.split("@")[0], "role":role,
             "password_hash":_hash_password(password), "is_active":1,
-            "created_at":now, "updated_at":now, "last_login":None}
+            "created_at":now, "updated_at":now, "last_login":None, "session_version":0}
     try:
         with _connect() as db:
             db.execute("""INSERT INTO users
@@ -121,7 +133,7 @@ def issue_token(user, remember_me=False):
     lifetime = 30*86400 if remember_me else 8*3600
     header = _b64(json.dumps({"alg":"HS256","typ":"JWT"},separators=(",",":")).encode())
     payload = _b64(json.dumps({"sub":user["id"],"email":user["email"],"role":user["role"],
-        "name":user["full_name"],"iat":now,"exp":now+lifetime,"jti":secrets.token_urlsafe(12)},
+        "name":user["full_name"],"iat":now,"exp":now+lifetime,"ver":user.get("session_version",0),"jti":secrets.token_urlsafe(12)},
         separators=(",",":")).encode())
     signing = (header+"."+payload).encode()
     signature = _b64(hmac.new(SECRET_KEY,signing,hashlib.sha256).digest())
@@ -147,7 +159,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         scheme,_,token = request.headers.get("Authorization","").partition(" ")
         claims = decode_token(token) if scheme.lower()=="bearer" and token else None
         user = get_user_by_id(claims["sub"]) if claims else None
-        if not user or not user["is_active"]:
+        if not user or not user["is_active"] or int(claims.get("ver", -1)) != int(user.get("session_version", 0)):
             return JSONResponse({"detail":"Authentication required. Please sign in again."},status_code=401)
         request.state.user = _public(user)
         return await call_next(request)
@@ -224,7 +236,7 @@ def update_user(user_id: str,body: UpdateUserBody,request: Request):
     assignments = ", ".join(key+"=?" for key in changes)
     values = list(changes.values())+[datetime.now(timezone.utc).isoformat(),user_id]
     with _connect() as db:
-        db.execute("UPDATE users SET "+assignments+",updated_at=? WHERE id=?",values)
+        db.execute("UPDATE users SET "+assignments+",session_version=session_version+1,updated_at=? WHERE id=?",values)
     return _public(get_user_by_id(user_id))
 
 @router.post("/users/{user_id}/reset-password")
@@ -232,7 +244,7 @@ def reset_user_password(user_id: str,body: ResetPasswordBody,request: Request):
     _admin(request)
     if not get_user_by_id(user_id): raise HTTPException(404,"User not found.")
     with _connect() as db:
-        db.execute("UPDATE users SET password_hash=?,updated_at=? WHERE id=?",
+        db.execute("UPDATE users SET password_hash=?,session_version=session_version+1,updated_at=? WHERE id=?",
             (_hash_password(body.password),datetime.now(timezone.utc).isoformat(),user_id))
     return {"message":"Password reset successfully. The user must sign in again."}
 
