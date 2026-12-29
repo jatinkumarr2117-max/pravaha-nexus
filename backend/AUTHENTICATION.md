@@ -15,7 +15,7 @@ After that, people can create Operator accounts from the public **Create an acco
 
 1. Use a dedicated Gmail mailbox for PRAVAHA NEXUS.
 2. Enable 2-Step Verification on that Google account.
-3. Generate a Google **App Password** for mail. Do not use the normal Gmail account password.
+3. Visit your Google Account → Security → 2-Step Verification → App passwords and generate a mail app password. Google may hide App passwords for some managed or protected accounts. Do not use your normal Gmail account password.
 4. Copy `backend/.env.example` to `backend/.env` and set:
    - `SMTP_HOST=smtp.gmail.com`
    - `SMTP_PORT=587`
