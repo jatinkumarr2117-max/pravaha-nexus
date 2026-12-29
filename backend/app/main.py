@@ -1,0 +1,185 @@
+from __future__ import annotations
+from io import BytesIO
+from typing import Any
+import numpy as np
+import pandas as pd
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+
+app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
+              description="Industrial resource intelligence and optimization decision support.")
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+REQUIRED = {"timestamp", "department", "machine", "electricity_kwh", "water_liters",
+            "fuel_kg", "production_output", "operating_status", "temperature_c"}
+DATA: pd.DataFrame | None = None
+DATA_SOURCE = "synthetic demo"
+ELECTRICITY_RATE = 8.0
+
+def demo_data(days: int = 30) -> pd.DataFrame:
+    rng = np.random.default_rng(42)
+    rows = []
+    machines = [
+        ("Furnace A", "Furnace", "furnace"), ("Furnace B", "Furnace", "furnace"),
+        ("Boiler 01", "Utilities", "boiler"), ("Compressor 01", "Utilities", "compressor"),
+        ("Cooling 01", "Cooling", "cooling"), ("Wash Line 01", "Washing", "washing"),
+        ("Wash Line 02", "Washing", "washing"), ("Oven 01", "Heat Treatment", "oven"),
+    ]
+    stamps = pd.date_range(end=pd.Timestamp.now().floor("h"), periods=days * 24, freq="h")
+    for i, ts in enumerate(stamps):
+        hour = ts.hour
+        active = 7 <= hour <= 21
+        for name, dept, kind in machines:
+            status = "RUNNING" if active else "IDLE"
+            production = float(max(0, rng.normal(18, 3))) if active else 0.0
+            elec = float(rng.normal(24 if active else 2.2, 1.4))
+            water = float(max(0, rng.normal(90 if kind == "washing" and active else 7, 5)))
+            fuel = float(max(0, rng.normal(16 if kind in ("furnace", "boiler", "oven") and active else 1, .8)))
+            temp = float(rng.normal({"furnace": 780, "boiler": 165, "oven": 210}.get(kind, 30), 5))
+            if name == "Compressor 01" and i % 173 in (0, 1, 2):
+                status, production, elec = "OFF", 0.0, 19.0
+            if name == "Wash Line 01" and i % 211 == 0:
+                water *= 3.2
+            if name == "Furnace A" and i % 257 == 0:
+                temp += 105
+            if name == "Boiler 01" and i % 191 == 0:
+                fuel *= 2.8
+            if name == "Oven 01" and i % 149 == 0:
+                temp -= 75
+            rows.append({"timestamp": ts.isoformat(), "department": dept, "machine": name,
+                         "electricity_kwh": round(max(0, elec), 2), "water_liters": round(water, 2),
+                         "fuel_kg": round(fuel, 2), "production_output": round(production, 2),
+                         "operating_status": status, "temperature_c": round(temp, 2)})
+    return pd.DataFrame(rows)
+
+def validate_frame(frame: pd.DataFrame) -> list[str]:
+    errors = []
+    missing = REQUIRED - set(frame.columns)
+    if missing:
+        errors.append("Missing columns: " + ", ".join(sorted(missing)))
+        return errors
+    if frame.empty:
+        errors.append("The uploaded file has no data rows.")
+    for col in ["electricity_kwh", "water_liters", "fuel_kg", "production_output", "temperature_c"]:
+        values = pd.to_numeric(frame[col], errors="coerce")
+        if (values.dropna() < 0).any():
+            errors.append(f"{col} contains negative values.")
+    if pd.to_datetime(frame["timestamp"], errors="coerce").isna().any():
+        errors.append("Some timestamp values are invalid.")
+    if frame[["timestamp", "machine"]].duplicated().any():
+        errors.append("Duplicate machine/timestamp readings found.")
+    if not set(frame["operating_status"].dropna().str.upper()).issubset({"RUNNING", "IDLE", "OFF", "MAINTENANCE"}):
+        errors.append("operating_status must be RUNNING, IDLE, OFF, or MAINTENANCE.")
+    return errors
+
+def analyze(frame: pd.DataFrame) -> dict[str, Any]:
+    df = frame.copy()
+    for col in ["electricity_kwh", "water_liters", "fuel_kg", "production_output", "temperature_c"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    energy = float(df["electricity_kwh"].sum())
+    water = float(df["water_liters"].sum())
+    fuel = float(df["fuel_kg"].sum())
+    output = float(df["production_output"].sum())
+    sec = energy / output if output > 0 else None
+    grouped = df.groupby(["department", "machine"], dropna=False).agg(
+        electricity_kwh=("electricity_kwh", "sum"), water_liters=("water_liters", "sum"),
+        fuel_kg=("fuel_kg", "sum"), production_output=("production_output", "sum"),
+        readings=("machine", "size")).reset_index()
+    grouped["sec_kwh_per_unit"] = grouped.apply(
+        lambda r: round(r.electricity_kwh / r.production_output, 3) if r.production_output > 0 else None, axis=1)
+    alerts = []
+    for machine, g in df.groupby("machine"):
+        run = g[g["operating_status"].str.upper() == "RUNNING"]
+        idle = g[g["operating_status"].str.upper().isin(["IDLE", "OFF"])]
+        if len(idle) and float(idle["electricity_kwh"].mean()) > max(5, float(run["electricity_kwh"].median()) * .35 if len(run) else 5):
+            alerts.append({"id": f"idle-{machine}", "severity": "high", "category": "Idle energy",
+                           "machine": machine, "message": f"{machine} draws material electricity while marked idle/off.",
+                           "evidence": f"Mean idle/off draw: {idle['electricity_kwh'].mean():.1f} kWh per reading.",
+                           "recommendation": "Check standby loads, unloading sequence, auxiliary circuits and meter mapping.",
+                           "potential_saving_kwh": round(float(idle["electricity_kwh"].sum()) * .5, 1)})
+    for _, r in grouped.iterrows():
+        if r.sec_kwh_per_unit is not None and r.sec_kwh_per_unit > 2.0:
+            alerts.append({"id": f"sec-{r.machine}", "severity": "medium", "category": "SEC review",
+                           "machine": r.machine, "message": f"{r.machine} has a high observed electricity SEC.",
+                           "evidence": f"Observed SEC: {r.sec_kwh_per_unit:.2f} kWh/unit; validate product mix and baseline.",
+                           "recommendation": "Compare against a production- and product-adjusted baseline before intervention.",
+                           "potential_saving_kwh": 0})
+    for machine, g in df.groupby("machine"):
+        temps = g["temperature_c"].dropna()
+        if len(temps) > 0 and (temps.max() > 850 or temps.min() < 0):
+            alerts.append({"id": f"thermal-{machine}", "severity": "high", "category": "Thermal deviation",
+                           "machine": machine, "message": f"Temperature outlier detected for {machine}.",
+                           "evidence": f"Observed temperature range: {temps.min():.1f} to {temps.max():.1f} °C.",
+                           "recommendation": "Check sensor calibration, setpoint, burner/element control and process recipe.",
+                           "potential_saving_kwh": 0})
+    alerts = sorted(alerts, key=lambda a: {"high": 0, "medium": 1, "low": 2}[a["severity"]])
+    return {"kpis": {"electricity_kwh": round(energy, 1), "water_liters": round(water, 1),
+                     "fuel_kg": round(fuel, 1), "production_units": round(output, 1),
+                     "sec_kwh_per_unit": round(sec, 3) if sec is not None else None,
+                     "estimated_electricity_cost_inr": round(energy * ELECTRICITY_RATE, 2)},
+            "machine_summary": grouped.replace({np.nan: None}).to_dict(orient="records"),
+            "alerts": alerts, "rows": len(df), "source": DATA_SOURCE,
+            "hourly": df.assign(hour=pd.to_datetime(df.timestamp).dt.strftime("%d %b %H:00"))
+                .groupby("hour").agg(electricity_kwh=("electricity_kwh", "sum"),
+                                     water_liters=("water_liters", "sum")).reset_index().tail(72).to_dict(orient="records")}
+
+@app.get("/")
+def root():
+    return {"project": "PRAVAHA NEXUS", "status": "online", "version": app.version}
+
+@app.get("/api/health")
+def health():
+    return {"status": "healthy", "service": "pravaha-nexus-api"}
+
+@app.post("/api/demo/load")
+def load_demo():
+    global DATA, DATA_SOURCE
+    DATA = demo_data()
+    DATA_SOURCE = "synthetic demo"
+    return {"message": "30-day synthetic factory dataset loaded.", "rows": len(DATA), "source": DATA_SOURCE}
+
+@app.post("/api/data/upload")
+async def upload_data(file: UploadFile = File(...)):
+    global DATA, DATA_SOURCE
+    name = (file.filename or "").lower()
+    raw = await file.read()
+    try:
+        frame = pd.read_excel(BytesIO(raw)) if name.endswith((".xlsx", ".xls")) else pd.read_csv(BytesIO(raw))
+    except Exception as exc:
+        raise HTTPException(400, f"Could not read file: {exc}") from exc
+    errors = validate_frame(frame)
+    if errors:
+        raise HTTPException(422, detail={"errors": errors})
+    DATA, DATA_SOURCE = frame, "uploaded"
+    return {"message": "Dataset accepted.", "rows": len(frame), "source": DATA_SOURCE}
+
+@app.get("/api/analytics/overview")
+def overview():
+    if DATA is None:
+        load_demo()
+    return analyze(DATA)
+
+@app.get("/api/alerts")
+def alerts():
+    return overview()["alerts"]
+
+@app.post("/api/simulate")
+def simulate(electricity_reduction_percent: float = 10, water_reduction_percent: float = 8,
+             fuel_reduction_percent: float = 5):
+    if any(v < 0 or v > 50 for v in (electricity_reduction_percent, water_reduction_percent, fuel_reduction_percent)):
+        raise HTTPException(400, "Reduction assumptions must be between 0 and 50 percent.")
+    base = overview()["kpis"]
+    e = base["electricity_kwh"] * electricity_reduction_percent / 100
+    w = base["water_liters"] * water_reduction_percent / 100
+    f = base["fuel_kg"] * fuel_reduction_percent / 100
+    return {"assumption": "User-entered reduction scenario; not a measured or verified saving.",
+            "electricity_saved_kwh": round(e, 1), "water_saved_liters": round(w, 1),
+            "fuel_saved_kg": round(f, 1), "electricity_cost_avoided_inr": round(e * ELECTRICITY_RATE, 2)}
+
+@app.get("/api/template")
+def template():
+    return {"columns": sorted(REQUIRED), "example": {"timestamp": "2026-12-01T08:00:00",
+            "department": "Utilities", "machine": "Compressor 01", "electricity_kwh": 12.5,
+            "water_liters": 0, "fuel_kg": 0, "production_output": 0,
+            "operating_status": "IDLE", "temperature_c": 30}}
