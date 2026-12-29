@@ -12,6 +12,8 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 USE_POSTGRES = bool(DATABASE_URL)
+if os.getenv("RENDER", "").lower() == "true" and not USE_POSTGRES:
+    raise RuntimeError("DATABASE_URL is required on Render. Configure the Neon PostgreSQL connection string before starting the API.")
 
 class Row(dict):
     """Mapping row with SQLite-compatible integer indexing."""
