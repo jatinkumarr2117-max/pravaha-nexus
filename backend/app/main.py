@@ -92,10 +92,10 @@ def analyze(frame: pd.DataFrame) -> dict[str, Any]:
     for machine, g in df.groupby("machine"):
         run = g[g["operating_status"].str.upper() == "RUNNING"]
         idle = g[g["operating_status"].str.upper().isin(["IDLE", "OFF"])]
-        if len(idle) and float(idle["electricity_kwh"].mean()) > max(5, float(run["electricity_kwh"].median()) * .35 if len(run) else 5):
+        if len(idle) and float(idle["electricity_kwh"].max()) > max(5, float(run["electricity_kwh"].median()) * .35 if len(run) else 5):
             alerts.append({"id": f"idle-{machine}", "severity": "high", "category": "Idle energy",
                            "machine": machine, "message": f"{machine} draws material electricity while marked idle/off.",
-                           "evidence": f"Mean idle/off draw: {idle['electricity_kwh'].mean():.1f} kWh per reading.",
+                           "evidence": f"Peak idle/off draw: {idle['electricity_kwh'].max():.1f} kWh per reading.",
                            "recommendation": "Check standby loads, unloading sequence, auxiliary circuits and meter mapping.",
                            "potential_saving_kwh": round(float(idle["electricity_kwh"].sum()) * .5, 1)})
     for _, r in grouped.iterrows():
