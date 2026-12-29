@@ -12,11 +12,11 @@ from pydantic import BaseModel, EmailStr, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 DATA_DIR = Path(os.getenv("PRAVAHA_DATA_DIR", Path(__file__).resolve().parent.parent / ".data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = Path(os.getenv("PRAVAHA_AUTH_DB", DATA_DIR / "users.sqlite3"))
 SECRET_PATH = DATA_DIR / "session.key"
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 def _load_secret() -> bytes:
     configured = os.getenv("PRAVAHA_SECRET_KEY")
