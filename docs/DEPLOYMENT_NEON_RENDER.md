@@ -40,10 +40,16 @@ $api = "https://pravaha-nexus-api.onrender.com"
 $setupToken = Read-Host "Paste INITIAL_ADMIN_SETUP_TOKEN"
 $email = Read-Host "Administrator email"
 $name = Read-Host "Administrator full name"
-$password = Read-Host "Administrator password (12+ characters)"
-$body = @{ email = $email; full_name = $name; password = $password } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri "$api/api/auth/bootstrap-admin" -Headers @{ "X-Setup-Token" = $setupToken } -ContentType "application/json" -Body $body
-Remove-Variable setupToken, password, body
+$securePassword = Read-Host "Administrator password (12+ characters)" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+try {
+    $plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    $body = @{ email = $email; full_name = $name; password = $plainPassword } | ConvertTo-Json
+    Invoke-RestMethod -Method Post -Uri "$api/api/auth/bootstrap-admin" -Headers @{ "X-Setup-Token" = $setupToken } -ContentType "application/json" -Body $body
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    Remove-Variable setupToken, securePassword, plainPassword, body -ErrorAction SilentlyContinue
+}
 ```
 
 Use HTTPS and do not share the setup token or administrator password. The endpoint permanently closes once an administrator account exists. After it succeeds, delete `INITIAL_ADMIN_SETUP_TOKEN` from the Render API service's environment and redeploy. Then sign in through the frontend.
