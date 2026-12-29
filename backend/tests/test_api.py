@@ -2,10 +2,10 @@ from fastapi.testclient import TestClient
 from app.main import app, demo_data, validate_frame, analyze
 from app.auth import create_user, get_user_by_email, issue_token
 
-_test_user = get_user_by_email("ci-admin@pravaha.local")
+_test_user = get_user_by_email("ci-admin@example.com")
 if _test_user is None:
-    create_user("ci-admin@pravaha.local", "CI-test-password-2026!", "CI Admin", "Admin")
-    _test_user = get_user_by_email("ci-admin@pravaha.local")
+    create_user("ci-admin@example.com", "CI-test-password-2026!", "CI Admin", "Admin")
+    _test_user = get_user_by_email("ci-admin@example.com")
 client = TestClient(app)
 client.headers.update({"Authorization": "Bearer " + issue_token(_test_user)[0]})
 
@@ -109,14 +109,14 @@ def test_protected_api_rejects_anonymous_requests():
 
 def test_login_rejects_invalid_password():
     response = client.post("/api/auth/login", json={
-        "email": "ci-admin@pravaha.local", "password": "wrong-password"
+        "email": "ci-admin@example.com", "password": "wrong-password"
     })
     assert response.status_code == 401
 
 
 def test_login_returns_role_from_server_not_client_input():
     response = client.post("/api/auth/login", json={
-        "email": "ci-admin@pravaha.local",
+        "email": "ci-admin@example.com",
         "password": "CI-test-password-2026!",
         "remember_me": False
     })
@@ -127,7 +127,7 @@ def test_login_returns_role_from_server_not_client_input():
 
 def test_admin_can_create_staff_accounts():
     response = client.post("/api/auth/users", json={
-        "email": "operator-test@pravaha.local",
+        "email": "operator-test@example.com",
         "full_name": "Operator Test",
         "role": "Operator",
         "password": "Operator-test-password-2026!"
@@ -139,7 +139,7 @@ def test_admin_can_create_staff_accounts():
 
 def test_admin_endpoints_are_not_available_to_engineers():
     from app.auth import create_user, get_user_by_email, issue_token
-    email = "engineer-ci@pravaha.local"
+    email = "engineer-ci@example.com"
     if get_user_by_email(email) is None:
         create_user(email, "Engineer-test-password-2026!", "CI Engineer", "Engineer")
     engineer = get_user_by_email(email)
