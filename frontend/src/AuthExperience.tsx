@@ -13,11 +13,10 @@ export default function AuthExperience({light,onTheme,onAuthenticated}:Props){
  const [name,setName]=useState(""); const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [confirm,setConfirm]=useState("");
  const [remember,setRemember]=useState(false); const [showPassword,setShowPassword]=useState(false); const [busy,setBusy]=useState(false);
  const [error,setError]=useState(""); const [notice,setNotice]=useState(""); const [resetToken,setResetToken]=useState("");
- const [verifyDone,setVerifyDone]=useState(false);
  useEffect(()=>{
   const query=new URLSearchParams(window.location.search);
   const verify=query.get("verify_token"); const reset=query.get("reset_token");
-  if(verify){setPage("verify");setBusy(true);api.post("/api/auth/verify-email",{token:verify}).then(r=>{setNotice(r.data.message);setVerifyDone(true);setPage("login")}).catch(e=>{setError(e?.response?.data?.detail||"This verification link is invalid or expired.");setPage("login")}).finally(()=>{setBusy(false);window.history.replaceState({},"",window.location.pathname)})}
+  if(verify){setPage("verify");setBusy(true);api.post("/api/auth/verify-email",{token:verify}).then(r=>{setNotice(r.data.message);setPage("login")}).catch(e=>{setError(e?.response?.data?.detail||"This verification link is invalid or expired.");setPage("login")}).finally(()=>{setBusy(false);window.history.replaceState({},"",window.location.pathname)})}
   else if(reset){setResetToken(reset);setPage("reset");window.history.replaceState({},"",window.location.pathname)}
  },[]);
  const go=(next:Page)=>{setError("");setNotice("");setPage(next)};
@@ -29,7 +28,6 @@ export default function AuthExperience({light,onTheme,onAuthenticated}:Props){
  const field=(label:string,icon:React.ReactNode,props:React.InputHTMLAttributes<HTMLInputElement>,passwordField=false)=><label>{label}<div className="auth-input-wrap">{icon}<input {...props}/>{passwordField&&<button type="button" className="password-toggle" onClick={()=>setShowPassword(!showPassword)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button>}</div></label>;
  const passwordInput=(value:string,setter:(v:string)=>void,placeholder:string,autoComplete:string)=><div className="auth-input-wrap"><LockKeyhole size={16}/><input type={showPassword?"text":"password"} autoComplete={autoComplete} placeholder={placeholder} value={value} onChange={e=>setter(e.target.value)} minLength={12} maxLength={256} required/><button type="button" className="password-toggle" onClick={()=>setShowPassword(!showPassword)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div>;
  const panelTitle:Record<Page,{eyebrow:string;title:string;desc:string}>={login:{eyebrow:"SECURE WORKSPACE ACCESS",title:"Welcome back.",desc:"Sign in to your industrial intelligence workspace."},signup:{eyebrow:"CREATE YOUR WORKSPACE ID",title:"Join the signal.",desc:"Create your account and verify your email to get started."},forgot:{eyebrow:"ACCOUNT RECOVERY",title:"Reset your access.",desc:"We'll send a secure, time-limited recovery link to your inbox."},reset:{eyebrow:"SECURE CREDENTIAL UPDATE",title:"Choose a new password.",desc:"Use at least 12 characters. Your other sessions will be signed out."},verify:{eyebrow:"EMAIL VERIFICATION",title:"Confirm your inbox.",desc:"We're checking your secure verification link."}};
- const isForm=page!=="welcome"&&page!=="verify";
  return <div className={light?"auth-root light":"auth-root"}>
   <div className="auth-noise"/><div className="auth-glow auth-glow-a"/><div className="auth-glow auth-glow-b"/>
   <header className="auth-topbar"><div className="auth-brand"><span className="auth-brand-mark"><Activity size={21}/></span><span><b>PRAVAHA <i>NEXUS</i></b><small>INDUSTRIAL RESOURCE INTELLIGENCE</small></span></div><div className="auth-top-actions"><span className="auth-status"><span className="live-dot"/> SYSTEM OPERATIONAL</span><button className="glass-icon" onClick={onTheme} aria-label="Toggle theme">{light?"◐":"☼"}</button></div></header>
