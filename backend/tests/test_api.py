@@ -181,3 +181,14 @@ def test_forgot_password_sends_single_use_reset_link(monkeypatch):
     assert TestClient(app).post("/api/auth/login", json={"email": email, "password": "Changed-test-password-2026!"}).status_code == 200
     assert TestClient(app).post("/api/auth/reset-password", params={"token": token},
         json={"password": "Another-test-password-2026!"}).status_code == 400
+
+
+def test_oauth_identity_is_verified_linked_and_defaults_to_operator():
+    import app.auth as auth
+    email = "oauth-link-ci@example.com"
+    first = auth._oauth_user("google", "google-subject-ci-001", email, "OAuth Link CI")
+    second = auth._oauth_user("google", "google-subject-ci-001", email, "OAuth Link CI")
+    github = auth._oauth_user("github", "github-subject-ci-001", email, "OAuth Link CI")
+    assert first["id"] == second["id"] == github["id"]
+    assert first["role"] == "Operator"
+    assert first["email_verified"] == 1
