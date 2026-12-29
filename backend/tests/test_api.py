@@ -192,3 +192,18 @@ def test_oauth_identity_is_verified_linked_and_defaults_to_operator():
     assert first["id"] == second["id"] == github["id"]
     assert first["role"] == "Operator"
     assert first["email_verified"] == 1
+
+
+def test_oauth_start_requires_provider_credentials(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_CLIENT_SECRET", raising=False)
+    response = TestClient(app).get("/api/auth/oauth/google", follow_redirects=False)
+    assert response.status_code == 503
+
+
+def test_oauth_callback_rejects_invalid_state():
+    response = TestClient(app).get(
+        "/api/auth/oauth/google/callback?code=fake-code&state=invalid",
+        follow_redirects=False)
+    assert response.status_code == 303
+    assert "oauth_error=" in response.headers["location"]
