@@ -27,6 +27,9 @@ REQUIRED = {"timestamp", "department", "machine", "electricity_kwh", "water_lite
             "fuel_kg", "production_output", "operating_status", "temperature_c"}
 DATA: pd.DataFrame | None = None
 DATA_SOURCE = "synthetic demo"
+# Per-process caches: avoid re-reading and JSON-decoding the full dataset from Neon
+# and re-running the complete pandas analysis for every dashboard/API request.
+_OVERVIEW_CACHE: dict[str, Any] | None = None
 ELECTRICITY_RATE = 8.0
 
 def _init_dataset_table() -> None:
@@ -55,6 +58,10 @@ def _restore_dataset() -> bool:
     return True
 
 def _active_data() -> pd.DataFrame:
+    global DATA, DATA_SOURCE
+    # DATA is populated once per worker, then reused until a new dataset is loaded.
+    if DATA is not None:
+        return DATA
     if _restore_dataset():
         return DATA
     load_demo()
@@ -216,8 +223,10 @@ def health():
 @app.post("/api/demo/load")
 def load_demo():
     global DATA, DATA_SOURCE
+    global _OVERVIEW_CACHE
     DATA = demo_data()
     DATA_SOURCE = "synthetic demo"
+    _OVERVIEW_CACHE = None
     _persist_dataset(DATA, DATA_SOURCE)
     return {"message": "30-day synthetic factory dataset loaded and saved.", "rows": len(DATA), "source": DATA_SOURCE}
 
@@ -235,13 +244,18 @@ async def upload_data(file: UploadFile = File(...)):
     errors = validate_frame(frame)
     if errors:
         raise HTTPException(422, detail={"errors": errors})
+    global _OVERVIEW_CACHE
     DATA, DATA_SOURCE = frame, "uploaded"
+    _OVERVIEW_CACHE = None
     _persist_dataset(DATA, DATA_SOURCE)
     return {"message": "Dataset accepted and saved.", "rows": len(frame), "source": DATA_SOURCE}
 
 @app.get("/api/analytics/overview")
 def overview():
-    return analyze(_active_data())
+    global _OVERVIEW_CACHE
+    if _OVERVIEW_CACHE is None:
+        _OVERVIEW_CACHE = analyze(_active_data())
+    return _OVERVIEW_CACHE
 
 @app.get("/api/alerts")
 def alerts():
