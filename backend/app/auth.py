@@ -243,7 +243,7 @@ def bootstrap_admin(body: BootstrapAdminBody, request: Request):
         raise HTTPException(404, "Setup endpoint is unavailable.")
     init_auth_db()
     with _connect() as db:
-        active_admins = db.execute("SELECT COUNT(*) FROM users WHERE role='Admin' AND is_active=1").fetchone()[0]
+        active_admins = db.execute("SELECT COUNT(*) FROM users WHERE role='Admin'").fetchone()[0]
     if active_admins:
         raise HTTPException(409, "An active administrator already exists. Bootstrap is permanently closed.")
     try:
