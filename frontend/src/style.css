@@ -83,3 +83,28 @@ table tbody tr{transition:background .2s,transform .2s}table tbody tr:hover{back
 .simulator input[type=range]{cursor:ew-resize}.simulator input[type=range]::-webkit-slider-thumb{transition:transform .2s,box-shadow .2s}.simulator input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.3);box-shadow:0 0 0 7px #62e6b41a}
 .upload-btn:hover{transform:translateY(-2px);box-shadow:0 9px 24px #62e6b422}
 @media(prefers-reduced-motion:reduce){.app-root *, .app-root *:before,.app-root *:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* PRAVAHA NEXUS 2.2 — complete identity journey */
+.auth-text-link{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--mint);font:inherit;font-size:10px;font-weight:750;cursor:pointer;transition:transform .2s,color .2s}
+.auth-text-link:hover{color:#a0f4d2;transform:translateX(2px)}
+.auth-switch{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:5px;color:var(--muted);font-size:9px}
+.auth-switch button{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--mint);font:inherit;font-weight:800;cursor:pointer}
+.auth-switch button:hover{text-decoration:underline}
+.auth-success{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid #65dba855;border-radius:10px;background:#65dba812;color:#9df0c5;font-size:9px;line-height:1.6;margin-top:13px}
+.auth-success svg{flex:none;margin-top:1px}
+.auth-form-page .login-panel-wrap{align-items:center}
+.auth-form-page .login-panel{max-height:min(86vh,820px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#4e8c70 transparent}
+.auth-form-page .login-panel::-webkit-scrollbar{width:5px}
+.auth-form-page .login-panel::-webkit-scrollbar-thumb{background:#4e8c70;border-radius:9px}
+.auth-form-page .login-form{gap:14px}
+.auth-form-page .login-panel-head{margin-bottom:22px}
+.auth-form-page .login-panel-head h2{font-size:clamp(23px,2.2vw,29px)}
+.auth-form-page .login-story-core h1{max-width:520px}
+.auth-form-page .login-assurance{gap:18px}
+.auth-form-page .login-assurance>div{padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#ffffff05;backdrop-filter:blur(12px)}
+.auth-form-page .login-assurance svg{flex:none}
+.auth-form-page .login-panel-foot{margin-top:17px}
+.auth-root.light .auth-success{color:#176346;background:#e5f8ee;border-color:#a5ddbd}
+.auth-root.light .auth-text-link,.auth-root.light .auth-switch button{color:#16764f}
+@media(max-width:680px){.auth-form-page .login-panel{max-height:none;overflow:visible}.auth-form-page .login-panel-wrap{padding-top:22px}.auth-form-page .login-story-core{margin:20px 0 8px}.auth-form-page .login-story-core h1{font-size:32px}.auth-form-page .login-assurance{display:none}.auth-form-page .login-panel-head{margin-bottom:18px}.auth-form-page .login-form{gap:13px}.auth-form-page .login-options{align-items:flex-start}.auth-form-page .login-options .auth-text-link{font-size:9px}}
