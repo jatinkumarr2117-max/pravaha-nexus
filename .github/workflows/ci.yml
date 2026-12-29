@@ -1,7 +1,7 @@
 name: PRAVAHA NEXUS CI
 on:
   push:
-    branches: [main]
+    branches: [main, "design/command-centre-2.0"]
   pull_request:
     branches: [main]
 jobs:
