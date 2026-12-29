@@ -19,13 +19,13 @@ Social sign-in is available alongside email/password login. OAuth client secrets
 1. Open Google Cloud Console and create or select a project.
 2. Configure the OAuth consent screen and add test users while the app is in testing.
 3. Create an OAuth Client ID with application type **Web application**.
-4. Add this Authorized redirect URI exactly: `http://localhost:8000/api/auth/oauth/google/callback`.
+4. Add this Authorized redirect URI exactly: `http://127.0.0.1:8000/api/auth/oauth/google/callback`.
 5. Put the Client ID in `GOOGLE_CLIENT_ID` and Client Secret in `GOOGLE_CLIENT_SECRET` in `backend/.env`.
 
 ### GitHub OAuth
 1. Open GitHub → Settings → Developer settings → OAuth Apps → New OAuth App.
 2. Set Homepage URL to `http://localhost:5173`.
-3. Set Authorization callback URL exactly to `http://localhost:8000/api/auth/oauth/github/callback`.
+3. Set Authorization callback URL exactly to `http://127.0.0.1:8000/api/auth/oauth/github/callback`.
 4. Put the Client ID in `GITHUB_CLIENT_ID` and generated Client Secret in `GITHUB_CLIENT_SECRET` in `backend/.env`.
 
 For deployment, register the exact HTTPS callback URLs with both providers and set `OAUTH_REDIRECT_BASE_URL` to the public backend origin. Provider configuration is required before the corresponding button can complete sign-in.
