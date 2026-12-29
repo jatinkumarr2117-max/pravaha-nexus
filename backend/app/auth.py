@@ -482,7 +482,7 @@ def oauth_callback(provider: str, request: Request, code: str | None = None, sta
             raise HTTPException(503, "Social sign-in is not configured by the administrator.")
         redirect_uri = _oauth_redirect_uri(provider, request)
         with httpx.Client(timeout=15.0, follow_redirects=False) as client:
-            token_response = client.post(config["token_url"], data={
+            token_response = client.post(config["token_url"], headers={"Accept": "application/json"}, data={
                 "client_id": client_id, "client_secret": client_secret, "code": code,
                 "redirect_uri": redirect_uri, "grant_type": "authorization_code"})
             token_response.raise_for_status()
