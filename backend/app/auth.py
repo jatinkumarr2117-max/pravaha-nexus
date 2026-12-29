@@ -1,5 +1,5 @@
 from __future__ import annotations
-import base64, hashlib, hmac, json, os, secrets, sqlite3, time, smtplib, ssl
+import base64, hashlib, hmac, json, os, secrets, time, smtplib, ssl
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from contextlib import contextmanager
@@ -38,32 +38,39 @@ PBKDF2_ROUNDS = 600_000
 ROLES = {"Admin", "Engineer", "Operator"}
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
+from .database import session as _database_session, USE_POSTGRES, integrity_error_types
+
 @contextmanager
 def _connect():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_PATH, timeout=10)
-    db.row_factory = sqlite3.Row
-    try:
+    with _database_session() as db:
         yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 def init_auth_db():
     with _connect() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS users (
-            id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
-            password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT, session_version INTEGER NOT NULL DEFAULT 0,
-            email_verified INTEGER NOT NULL DEFAULT 1, verification_token_hash TEXT, verification_expires REAL,
-            reset_token_hash TEXT, reset_expires REAL)""")
-        columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
+        if USE_POSTGRES:
+            db.execute("""CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+                full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
+                password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT,
+                session_version INTEGER NOT NULL DEFAULT 0, email_verified INTEGER NOT NULL DEFAULT 1,
+                verification_token_hash TEXT, verification_expires DOUBLE PRECISION,
+                reset_token_hash TEXT, reset_expires DOUBLE PRECISION)""")
+            columns = {row["column_name"] for row in db.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users'").fetchall()}
+        else:
+            db.execute("""CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
+                password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT,
+                session_version INTEGER NOT NULL DEFAULT 0, email_verified INTEGER NOT NULL DEFAULT 1,
+                verification_token_hash TEXT, verification_expires REAL,
+                reset_token_hash TEXT, reset_expires REAL)""")
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
         migrations = {"session_version":"INTEGER NOT NULL DEFAULT 0","email_verified":"INTEGER NOT NULL DEFAULT 1",
-            "verification_token_hash":"TEXT","verification_expires":"REAL","reset_token_hash":"TEXT","reset_expires":"REAL"}
+            "verification_token_hash":"TEXT","verification_expires":"DOUBLE PRECISION" if USE_POSTGRES else "REAL",
+            "reset_token_hash":"TEXT","reset_expires":"DOUBLE PRECISION" if USE_POSTGRES else "REAL"}
         for name, definition in migrations.items():
             if name not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
@@ -130,7 +137,7 @@ def create_user(email: str, password: str, full_name: str, role: str, email_veri
             db.execute("""INSERT INTO users
                 (id,email,full_name,role,password_hash,is_active,created_at,updated_at,last_login,email_verified)
                 VALUES (:id,:email,:full_name,:role,:password_hash,:is_active,:created_at,:updated_at,:last_login,:email_verified)""", user)
-    except sqlite3.IntegrityError as exc:
+    except integrity_error_types() as exc:
         raise ValueError("An account with this email already exists.") from exc
     return _public(user)
 
@@ -411,7 +418,7 @@ def _oauth_user(provider: str, provider_user_id: str, email: str, full_name: str
         if linked:
             user = dict(linked)
         else:
-            existing = db.execute("SELECT * FROM users WHERE email=? COLLATE NOCASE", (email,)).fetchone()
+            existing = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
             if existing:
                 user = dict(existing)
                 if not user["is_active"]:
@@ -432,7 +439,7 @@ def _oauth_user(provider: str, provider_user_id: str, email: str, full_name: str
             try:
                 db.execute("INSERT INTO oauth_accounts(provider,provider_user_id,user_id,created_at) VALUES(?,?,?,?)",
                            (provider, provider_user_id, user["id"], now))
-            except sqlite3.IntegrityError:
+            except integrity_error_types():
                 linked = db.execute(
                     "SELECT u.* FROM oauth_accounts a JOIN users u ON u.id=a.user_id WHERE a.provider=? AND a.provider_user_id=?",
                     (provider, provider_user_id)).fetchone()
