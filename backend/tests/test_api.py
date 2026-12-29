@@ -157,7 +157,7 @@ def test_public_signup_requires_email_verification(monkeypatch):
         "email": email, "full_name": "Signup Flow", "password": "Signup-test-password-2026!"
     })
     assert response.status_code == 201
-    assert "verify" in response.json()["message"].lower()
+    assert "verification" in response.json()["message"].lower()
     assert TestClient(app).post("/api/auth/login", json={"email": email, "password": "Signup-test-password-2026!"}).status_code == 403
     token = sent["text"].split("Verify email: ", 1)[1].split()[0].split("verify_token=", 1)[1]
     verified = TestClient(app).post("/api/auth/verify-email", json={"token": token})
