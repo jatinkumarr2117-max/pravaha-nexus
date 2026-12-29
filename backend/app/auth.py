@@ -1,5 +1,5 @@
 from __future__ import annotations
-import base64, hashlib, hmac, json, os, secrets, sqlite3, time, smtplib, ssl
+import base64, hashlib, hmac, json, os, secrets, time, smtplib, ssl
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from contextlib import contextmanager
@@ -38,32 +38,39 @@ PBKDF2_ROUNDS = 600_000
 ROLES = {"Admin", "Engineer", "Operator"}
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
+from .database import session as _database_session, USE_POSTGRES, integrity_error_types
+
 @contextmanager
 def _connect():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_PATH, timeout=10)
-    db.row_factory = sqlite3.Row
-    try:
+    with _database_session() as db:
         yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 def init_auth_db():
     with _connect() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS users (
-            id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
-            password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT, session_version INTEGER NOT NULL DEFAULT 0,
-            email_verified INTEGER NOT NULL DEFAULT 1, verification_token_hash TEXT, verification_expires REAL,
-            reset_token_hash TEXT, reset_expires REAL)""")
-        columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
+        if USE_POSTGRES:
+            db.execute("""CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+                full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
+                password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT,
+                session_version INTEGER NOT NULL DEFAULT 0, email_verified INTEGER NOT NULL DEFAULT 1,
+                verification_token_hash TEXT, verification_expires DOUBLE PRECISION,
+                reset_token_hash TEXT, reset_expires DOUBLE PRECISION)""")
+            columns = {row["column_name"] for row in db.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users'").fetchall()}
+        else:
+            db.execute("""CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
+                password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT,
+                session_version INTEGER NOT NULL DEFAULT 0, email_verified INTEGER NOT NULL DEFAULT 1,
+                verification_token_hash TEXT, verification_expires REAL,
+                reset_token_hash TEXT, reset_expires REAL)""")
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
         migrations = {"session_version":"INTEGER NOT NULL DEFAULT 0","email_verified":"INTEGER NOT NULL DEFAULT 1",
-            "verification_token_hash":"TEXT","verification_expires":"REAL","reset_token_hash":"TEXT","reset_expires":"REAL"}
+            "verification_token_hash":"TEXT","verification_expires":"DOUBLE PRECISION" if USE_POSTGRES else "REAL",
+            "reset_token_hash":"TEXT","reset_expires":"DOUBLE PRECISION" if USE_POSTGRES else "REAL"}
         for name, definition in migrations.items():
             if name not in columns:
                 db.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
@@ -130,7 +137,7 @@ def create_user(email: str, password: str, full_name: str, role: str, email_veri
             db.execute("""INSERT INTO users
                 (id,email,full_name,role,password_hash,is_active,created_at,updated_at,last_login,email_verified)
                 VALUES (:id,:email,:full_name,:role,:password_hash,:is_active,:created_at,:updated_at,:last_login,:email_verified)""", user)
-    except sqlite3.IntegrityError as exc:
+    except integrity_error_types() as exc:
         raise ValueError("An account with this email already exists.") from exc
     return _public(user)
 
@@ -175,7 +182,7 @@ def decode_token(token: str):
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if request.method == "OPTIONS" or not path.startswith("/api/") or path in {"/api/health","/api/auth/login","/api/auth/register","/api/auth/verify-email","/api/auth/forgot-password","/api/auth/reset-password"} or path.startswith("/api/auth/oauth/"):
+        if request.method == "OPTIONS" or not path.startswith("/api/") or path in {"/api/health","/api/auth/login","/api/auth/register","/api/auth/verify-email","/api/auth/forgot-password","/api/auth/reset-password","/api/auth/bootstrap-admin"} or path.startswith("/api/auth/oauth/"):
             return await call_next(request)
         scheme,_,token = request.headers.get("Authorization","").partition(" ")
         claims = decode_token(token) if scheme.lower()=="bearer" and token else None
@@ -208,6 +215,10 @@ class SignupBody(BaseModel):
     password: str = Field(min_length=12,max_length=256)
 class TokenBody(BaseModel):
     token: str = Field(min_length=20,max_length=256)
+class BootstrapAdminBody(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2,max_length=100)
+    password: str = Field(min_length=12,max_length=256)
 
 def _admin(request: Request):
     user = getattr(request.state,"user",None)
@@ -222,6 +233,24 @@ def login(body: LoginBody):
         raise HTTPException(401,"Email or password is incorrect.")
     token,lifetime = issue_token(user,body.remember_me)
     return {"access_token":token,"token_type":"bearer","expires_in":lifetime,"user":_public(user)}
+
+@router.post("/bootstrap-admin", status_code=201)
+def bootstrap_admin(body: BootstrapAdminBody, request: Request):
+    """One-time first-admin setup, protected by a Render-generated secret."""
+    expected = os.getenv("INITIAL_ADMIN_SETUP_TOKEN", "").strip()
+    supplied = request.headers.get("X-Setup-Token", "")
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(404, "Setup endpoint is unavailable.")
+    init_auth_db()
+    with _connect() as db:
+        active_admins = db.execute("SELECT COUNT(*) FROM users WHERE role='Admin'").fetchone()[0]
+    if active_admins:
+        raise HTTPException(409, "An active administrator already exists. Bootstrap is permanently closed.")
+    try:
+        user = create_user(str(body.email), body.password, body.full_name, "Admin", email_verified=True)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"message": "Initial administrator created. Sign in through the application.", "user": user}
 
 @router.get("/me")
 def me(request: Request):
@@ -411,7 +440,7 @@ def _oauth_user(provider: str, provider_user_id: str, email: str, full_name: str
         if linked:
             user = dict(linked)
         else:
-            existing = db.execute("SELECT * FROM users WHERE email=? COLLATE NOCASE", (email,)).fetchone()
+            existing = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
             if existing:
                 user = dict(existing)
                 if not user["is_active"]:
@@ -432,7 +461,7 @@ def _oauth_user(provider: str, provider_user_id: str, email: str, full_name: str
             try:
                 db.execute("INSERT INTO oauth_accounts(provider,provider_user_id,user_id,created_at) VALUES(?,?,?,?)",
                            (provider, provider_user_id, user["id"], now))
-            except sqlite3.IntegrityError:
+            except integrity_error_types():
                 linked = db.execute(
                     "SELECT u.* FROM oauth_accounts a JOIN users u ON u.id=a.user_id WHERE a.provider=? AND a.provider_user_id=?",
                     (provider, provider_user_id)).fetchone()

@@ -1,6 +1,9 @@
 from __future__ import annotations
 from io import BytesIO
 from typing import Any
+import json
+import os
+from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -8,11 +11,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.intelligence import investigate, recommendations
 from app.verification import create_baseline, compare_with_baseline, verification_history
 from app.auth import AuthMiddleware, router as auth_router
+from app.database import session as db_session
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
 app.add_middleware(AuthMiddleware)
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+_origins = [value.strip().rstrip("/") for value in os.getenv("CORS_ORIGINS", "").split(",") if value.strip()]
+if not _origins:
+    _origins = [os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/"), "http://127.0.0.1:5173"]
+app.add_middleware(CORSMiddleware, allow_origins=list(dict.fromkeys(_origins)),
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 app.include_router(auth_router)
 
@@ -20,7 +27,45 @@ REQUIRED = {"timestamp", "department", "machine", "electricity_kwh", "water_lite
             "fuel_kg", "production_output", "operating_status", "temperature_c"}
 DATA: pd.DataFrame | None = None
 DATA_SOURCE = "synthetic demo"
+# Per-process caches: avoid re-reading and JSON-decoding the full dataset from Neon
+# and re-running the complete pandas analysis for every dashboard/API request.
+_OVERVIEW_CACHE: dict[str, Any] | None = None
 ELECTRICITY_RATE = 8.0
+
+def _init_dataset_table() -> None:
+    with db_session() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS factory_dataset (
+            id INTEGER PRIMARY KEY, data_json TEXT NOT NULL, source TEXT NOT NULL,
+            updated_at TEXT NOT NULL)""")
+
+def _persist_dataset(frame: pd.DataFrame, source: str) -> None:
+    payload = json.dumps(frame.to_dict(orient="records"), default=str)
+    _init_dataset_table()
+    with db_session() as db:
+        db.execute("DELETE FROM factory_dataset WHERE id=1")
+        db.execute("INSERT INTO factory_dataset (id,data_json,source,updated_at) VALUES (1,?,?,?)",
+                   (payload, source, datetime.now(timezone.utc).isoformat()))
+
+def _restore_dataset() -> bool:
+    global DATA, DATA_SOURCE
+    _init_dataset_table()
+    with db_session() as db:
+        row = db.execute("SELECT data_json,source FROM factory_dataset WHERE id=1").fetchone()
+    if not row:
+        return False
+    DATA = pd.DataFrame(json.loads(row["data_json"]))
+    DATA_SOURCE = row["source"]
+    return True
+
+def _active_data() -> pd.DataFrame:
+    global DATA, DATA_SOURCE
+    # DATA is populated once per worker, then reused until a new dataset is loaded.
+    if DATA is not None:
+        return DATA
+    if _restore_dataset():
+        return DATA
+    load_demo()
+    return DATA
 
 def demo_data(days: int = 30) -> pd.DataFrame:
     rng = np.random.default_rng(42)
@@ -168,14 +213,22 @@ def root():
 
 @app.get("/api/health")
 def health():
-    return {"status": "healthy", "service": "pravaha-nexus-api"}
+    try:
+        with db_session() as db:
+            db.execute("SELECT 1").fetchone()
+        return {"status": "healthy", "database": "connected", "service": "pravaha-nexus-api"}
+    except Exception:
+        raise HTTPException(503, "Database connection is unavailable.")
 
 @app.post("/api/demo/load")
 def load_demo():
     global DATA, DATA_SOURCE
+    global _OVERVIEW_CACHE
     DATA = demo_data()
     DATA_SOURCE = "synthetic demo"
-    return {"message": "30-day synthetic factory dataset loaded.", "rows": len(DATA), "source": DATA_SOURCE}
+    _OVERVIEW_CACHE = None
+    _persist_dataset(DATA, DATA_SOURCE)
+    return {"message": "30-day synthetic factory dataset loaded and saved.", "rows": len(DATA), "source": DATA_SOURCE}
 
 @app.post("/api/data/upload")
 async def upload_data(file: UploadFile = File(...)):
@@ -191,14 +244,18 @@ async def upload_data(file: UploadFile = File(...)):
     errors = validate_frame(frame)
     if errors:
         raise HTTPException(422, detail={"errors": errors})
+    global _OVERVIEW_CACHE
     DATA, DATA_SOURCE = frame, "uploaded"
-    return {"message": "Dataset accepted.", "rows": len(frame), "source": DATA_SOURCE}
+    _OVERVIEW_CACHE = None
+    _persist_dataset(DATA, DATA_SOURCE)
+    return {"message": "Dataset accepted and saved.", "rows": len(frame), "source": DATA_SOURCE}
 
 @app.get("/api/analytics/overview")
 def overview():
-    if DATA is None:
-        load_demo()
-    return analyze(DATA)
+    global _OVERVIEW_CACHE
+    if _OVERVIEW_CACHE is None:
+        _OVERVIEW_CACHE = analyze(_active_data())
+    return _OVERVIEW_CACHE
 
 @app.get("/api/alerts")
 def alerts():
@@ -228,12 +285,11 @@ def template():
 @app.get("/api/intelligence/investigate")
 def intelligence_investigate(machine: str | None = None):
     """Return evidence-backed rule hypotheses; not an autonomous fault diagnosis."""
-    if DATA is None:
-        load_demo()
-    available = set(DATA["machine"].astype(str).unique())
+    frame = _active_data()
+    available = set(frame["machine"].astype(str).unique())
     if machine and machine not in available:
         raise HTTPException(404, f"Machine '{machine}' was not found in the active dataset.")
-    return investigate(DATA, machine)
+    return investigate(frame, machine)
 
 
 @app.get("/api/recommendations")
@@ -246,7 +302,7 @@ def get_recommendations():
 
 @app.post("/api/verification/baselines")
 def save_verification_baseline(label: str = "Engineering baseline"):
-    """Capture current dataset KPIs as a comparison baseline in this running session."""
+    """Capture current dataset KPIs as a comparison baseline persistently in the connected database."""
     current = overview()
     return create_baseline(label=label, kpis=current["kpis"], rows=current["rows"], source=current["source"])
 
@@ -263,7 +319,7 @@ def compare_verification(baseline_id: str):
     try:
         return compare_with_baseline(baseline_id, current["kpis"], current["rows"], current["source"])
     except KeyError as exc:
-        raise HTTPException(404, "Baseline not found. Capture a baseline in this session first.") from exc
+        raise HTTPException(404, "Baseline not found. Capture a baseline first.") from exc
 
 
 @app.get("/api/verification/history")
