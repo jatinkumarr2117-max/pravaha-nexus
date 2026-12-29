@@ -80,7 +80,7 @@ export default function AuthExperience({light,onTheme,onAuthenticated}:Props){
       <div className="login-panel-foot">ENCRYPTED SESSION · NO PUBLIC REGISTRATION</div>
      </motion.div>
     </section>
-   </motion.main>:null}
+   </motion.main>}
   </AnimatePresence>
  </div>;
 }
