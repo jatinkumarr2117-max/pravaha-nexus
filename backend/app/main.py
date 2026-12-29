@@ -7,11 +7,14 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from app.intelligence import investigate, recommendations
 from app.verification import create_baseline, compare_with_baseline, verification_history
+from app.auth import AuthMiddleware, router as auth_router
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
+app.add_middleware(AuthMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+app.include_router(auth_router)
 
 REQUIRED = {"timestamp", "department", "machine", "electricity_kwh", "water_liters",
             "fuel_kg", "production_output", "operating_status", "temperature_c"}
