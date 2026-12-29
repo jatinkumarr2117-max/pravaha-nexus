@@ -60,7 +60,8 @@ def connect() -> Connection:
             conninfo += ("&" if "?" in conninfo else "?") + "sslmode=require"
         connection = psycopg.connect(conninfo, connect_timeout=10, row_factory=dict_row)
         return Connection(connection)
-    path = Path(os.getenv("PRAVAHA_AUTH_DB", Path(__file__).resolve().parent.parent / ".data" / "users.sqlite3"))
+    data_dir = Path(os.getenv("PRAVAHA_DATA_DIR", Path(__file__).resolve().parent.parent / ".data"))
+    path = Path(os.getenv("PRAVAHA_AUTH_DB", data_dir / "users.sqlite3"))
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=10)
     connection.row_factory = sqlite3.Row
