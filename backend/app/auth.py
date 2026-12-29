@@ -215,6 +215,10 @@ class SignupBody(BaseModel):
     password: str = Field(min_length=12,max_length=256)
 class TokenBody(BaseModel):
     token: str = Field(min_length=20,max_length=256)
+class BootstrapAdminBody(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2,max_length=100)
+    password: str = Field(min_length=12,max_length=256)
 
 def _admin(request: Request):
     user = getattr(request.state,"user",None)
@@ -229,6 +233,24 @@ def login(body: LoginBody):
         raise HTTPException(401,"Email or password is incorrect.")
     token,lifetime = issue_token(user,body.remember_me)
     return {"access_token":token,"token_type":"bearer","expires_in":lifetime,"user":_public(user)}
+
+@router.post("/bootstrap-admin", status_code=201)
+def bootstrap_admin(body: BootstrapAdminBody, request: Request):
+    """One-time first-admin setup, protected by a Render-generated secret."""
+    expected = os.getenv("INITIAL_ADMIN_SETUP_TOKEN", "").strip()
+    supplied = request.headers.get("X-Setup-Token", "")
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(404, "Setup endpoint is unavailable.")
+    init_auth_db()
+    with _connect() as db:
+        active_admins = db.execute("SELECT COUNT(*) FROM users WHERE role='Admin' AND is_active=1").fetchone()[0]
+    if active_admins:
+        raise HTTPException(409, "An active administrator already exists. Bootstrap is permanently closed.")
+    try:
+        user = create_user(str(body.email), body.password, body.full_name, "Admin", email_verified=True)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"message": "Initial administrator created. Sign in through the application.", "user": user}
 
 @router.get("/me")
 def me(request: Request):
