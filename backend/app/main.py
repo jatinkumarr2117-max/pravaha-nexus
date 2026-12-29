@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from app.intelligence import investigate, recommendations
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
@@ -69,8 +70,15 @@ def validate_frame(frame: pd.DataFrame) -> list[str]:
         errors.append("Some timestamp values are invalid.")
     if frame[["timestamp", "machine"]].duplicated().any():
         errors.append("Duplicate machine/timestamp readings found.")
-    if not set(frame["operating_status"].dropna().str.upper()).issubset({"RUNNING", "IDLE", "OFF", "MAINTENANCE"}):
+    numeric_cols = ["electricity_kwh", "water_liters", "fuel_kg", "production_output", "temperature_c"]
+    for col in numeric_cols:
+        if pd.to_numeric(frame[col], errors="coerce").isna().any():
+            errors.append(f"{col} contains missing or non-numeric values.")
+    statuses = frame["operating_status"].dropna().astype(str).str.upper()
+    if frame["operating_status"].isna().any() or not set(statuses).issubset({"RUNNING", "IDLE", "OFF", "MAINTENANCE"}):
         errors.append("operating_status must be RUNNING, IDLE, OFF, or MAINTENANCE.")
+    if frame[["machine", "department"]].isna().any().any():
+        errors.append("machine and department values are required.")
     return errors
 
 def analyze(frame: pd.DataFrame) -> dict[str, Any]:
@@ -164,9 +172,11 @@ def load_demo():
 async def upload_data(file: UploadFile = File(...)):
     global DATA, DATA_SOURCE
     name = (file.filename or "").lower()
+    if not name.endswith((".csv", ".xlsx")):
+        raise HTTPException(415, "Upload a .csv or .xlsx file.")
     raw = await file.read()
     try:
-        frame = pd.read_excel(BytesIO(raw)) if name.endswith((".xlsx", ".xls")) else pd.read_csv(BytesIO(raw))
+        frame = pd.read_excel(BytesIO(raw)) if name.endswith(".xlsx") else pd.read_csv(BytesIO(raw))
     except Exception as exc:
         raise HTTPException(400, f"Could not read file: {exc}") from exc
     errors = validate_frame(frame)
@@ -204,3 +214,22 @@ def template():
             "department": "Utilities", "machine": "Compressor 01", "electricity_kwh": 12.5,
             "water_liters": 0, "fuel_kg": 0, "production_output": 0,
             "operating_status": "IDLE", "temperature_c": 30}}
+
+
+@app.get("/api/intelligence/investigate")
+def intelligence_investigate(machine: str | None = None):
+    """Return evidence-backed rule hypotheses; not an autonomous fault diagnosis."""
+    if DATA is None:
+        load_demo()
+    available = set(DATA["machine"].astype(str).unique())
+    if machine and machine not in available:
+        raise HTTPException(404, f"Machine '{machine}' was not found in the active dataset.")
+    return investigate(DATA, machine)
+
+
+@app.get("/api/recommendations")
+def get_recommendations():
+    """Return ranked engineering checks linked to current alert evidence."""
+    result = overview()
+    items = recommendations(result)
+    return {"items": items, "count": len(items)}
