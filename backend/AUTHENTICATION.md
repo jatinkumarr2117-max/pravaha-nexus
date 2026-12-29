@@ -11,6 +11,27 @@ cd "C:\Users\JATIN KUMAR\pravaha-nexus-git\backend"
 
 After that, people can create Operator accounts from the public **Create an account** screen. Self-service signup never accepts a role from the browser. New accounts are assigned Operator and cannot sign in until they verify their email. Admins can later assign Engineer or Admin roles from User access.
 
+## Google and GitHub social sign-in
+
+Social sign-in is available alongside email/password login. OAuth client secrets stay on the FastAPI backend; never add them to Vite variables or commit them.
+
+### Google OAuth
+1. Open Google Cloud Console and create or select a project.
+2. Configure the OAuth consent screen and add test users while the app is in testing.
+3. Create an OAuth Client ID with application type **Web application**.
+4. Add this Authorized redirect URI exactly: `http://localhost:8000/api/auth/oauth/google/callback`.
+5. Put the Client ID in `GOOGLE_CLIENT_ID` and Client Secret in `GOOGLE_CLIENT_SECRET` in `backend/.env`.
+
+### GitHub OAuth
+1. Open GitHub → Settings → Developer settings → OAuth Apps → New OAuth App.
+2. Set Homepage URL to `http://localhost:5173`.
+3. Set Authorization callback URL exactly to `http://localhost:8000/api/auth/oauth/github/callback`.
+4. Put the Client ID in `GITHUB_CLIENT_ID` and generated Client Secret in `GITHUB_CLIENT_SECRET` in `backend/.env`.
+
+For deployment, register the exact HTTPS callback URLs with both providers and set `OAUTH_REDIRECT_BASE_URL` to the public backend origin. Provider configuration is required before the corresponding button can complete sign-in.
+
+OAuth uses a short-lived HttpOnly, SameSite=Lax state cookie and validates the returned state before exchanging the one-time authorization code server-side. Google email verification is required; GitHub must return a verified email. Verified matching email addresses are linked to the same local account. New social accounts receive the Operator role; provider profile data cannot grant Admin or Engineer privileges. OAuth-only accounts receive a random local password hash and can use password recovery after their email is verified.
+
 ## Gmail delivery setup (verification and password recovery)
 
 1. Use a dedicated Gmail mailbox for PRAVAHA NEXUS.
@@ -25,7 +46,7 @@ After that, people can create Operator accounts from the public **Create an acco
    - `FRONTEND_URL=http://localhost:5173` for local development.
 5. Restart FastAPI after editing the environment file.
 
-Never commit `backend/.env`, share the App Password in chat, or place it in frontend variables. Gmail sends responsive branded HTML and plain-text fallback messages. Verification links expire after 24 hours; password-reset links expire after 30 minutes and are single-use. Password reset increments the session version and invalidates existing sessions.
+Never commit `backend/.env`, share the App Password or OAuth client secrets in chat, or place them in frontend variables. Gmail sends responsive branded HTML and plain-text fallback messages. Verification links expire after 24 hours; password-reset links expire after 30 minutes and are single-use. Password reset increments the session version and invalidates existing sessions.
 
 If Gmail is not configured or rejects the credentials, registration cannot complete and the interface displays a delivery error. Configure SMTP before inviting people to sign up.
 
