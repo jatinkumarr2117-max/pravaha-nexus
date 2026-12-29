@@ -28,6 +28,9 @@ export default function App(){
  const refresh=async()=>{setBusy(true);setError("");try{const r=await api.get("/api/analytics/overview");setData(r.data)}catch{setError("Backend is not responding. Start FastAPI and retry.")}finally{setBusy(false)}};
  const loadDemo=async()=>{setBusy(true);try{const r=await api.post("/api/demo/load");setNotice(r.data.message);await refresh()}catch{setError("Could not load demo dataset.")}finally{setBusy(false)}};
  useEffect(()=>{
+  const fragment=new URLSearchParams(window.location.hash.slice(1));
+  const oauthToken=fragment.get("oauth_token");
+  if(oauthToken){sessionStorage.setItem("pravaha_access_token",oauthToken);window.history.replaceState({},"",window.location.pathname+window.location.search)}
   const token=localStorage.getItem("pravaha_access_token")||sessionStorage.getItem("pravaha_access_token");
   if(!token){setAuthReady(true);return;}
   api.get("/api/auth/me").then(r=>{setUser(r.data.full_name);setRole(r.data.role);setCurrentUserId(r.data.id);setEntered(true)})
