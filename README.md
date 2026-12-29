@@ -18,6 +18,7 @@ PRAVAHA NEXUS is a hackathon-ready industrial resource intelligence MVP for elec
 - Review evidence and recommended engineering checks for each signal.
 - Run the explainable AI Detective to rank likely causes and return machine-specific engineering checks.
 - Retrieve a recommendations feed where each action is linked to alert evidence.
+- Capture a session baseline and compare later active readings with it using an observed-change verification ledger.
 - Explore user-defined resource reduction scenarios in the what-if lab.
 
 ## PS10 / Q010 mapping
@@ -70,6 +71,10 @@ Open http://localhost:5173. API documentation is at http://127.0.0.1:8000/docs.
 - `GET /api/alerts` — screening alerts
 - `GET /api/intelligence/investigate?machine=Compressor%2001` — explainable machine investigation hypotheses and checks
 - `GET /api/recommendations` — evidence-linked engineering recommendations
+- `POST /api/verification/baselines?label=...` — capture current KPI baseline
+- `GET /api/verification/baselines` — list session baselines
+- `POST /api/verification/compare/{baseline_id}` — compare active data with a baseline
+- `GET /api/verification/history` — baseline and comparison history
 - `POST /api/simulate` — what-if reduction scenario
 - `GET /api/template` — expected upload schema
 
@@ -87,8 +92,8 @@ The AI Detective is a deterministic, explainable investigation engine. It analys
 - Thermal and anomaly thresholds are demonstration defaults, not universal engineering limits.
 - Scenario outputs are estimates based on entered percentage assumptions, not measured or verified savings.
 - Active data is held in backend memory and resets when the process restarts.
-- User authentication, persistent production database, industrial connectors, configurable site baselines, verified savings ledger and validated predictive models are not included. The AI Detective uses transparent rule-based reasoning rather than a hosted LLM.
+- User authentication, persistent production database, industrial connectors, configurable site baselines and validated predictive models are not included. The verification ledger is session-scoped and reports observed deltas; it is not causal proof of savings. The AI Detective uses transparent rule-based reasoning rather than a hosted LLM.
 
 ## Quality checks
 
-From the `backend` directory run `python -m pytest`. From `frontend`, run `npm run build`.
+From the repository root, run `powershell -ExecutionPolicy Bypass -File .\\test-all.ps1` to execute backend tests and the frontend production build in one command. The script assumes dependencies have already been installed.

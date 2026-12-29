@@ -52,3 +52,29 @@ def test_validation_rejects_non_numeric_resource_value():
     frame = demo_data(1)
     frame.loc[0, "water_liters"] = "not-a-number"
     assert any("non-numeric" in error for error in validate_frame(frame))
+
+
+
+def test_verification_baseline_and_comparison_workflow():
+    client.post("/api/demo/load")
+    baseline = client.post("/api/verification/baselines?label=Initial%20baseline")
+    assert baseline.status_code == 200
+    baseline_id = baseline.json()["id"]
+    assert baseline.json()["label"] == "Initial baseline"
+    comparison = client.post(f"/api/verification/compare/{baseline_id}")
+    assert comparison.status_code == 200
+    assert comparison.json()["status"] == "no_comparable_sec" or comparison.json()["status"] in {"improved", "declined"}
+    assert "not proof" in comparison.json()["interpretation"]
+
+
+def test_verification_rejects_unknown_baseline():
+    assert client.post("/api/verification/compare/not-a-real-id").status_code == 404
+
+
+def test_verification_history_contains_saved_records():
+    client.post("/api/demo/load")
+    baseline = client.post("/api/verification/baselines?label=History%20test").json()
+    client.post(f"/api/verification/compare/{baseline['id']}")
+    history = client.get("/api/verification/history").json()
+    assert any(item["id"] == baseline["id"] for item in history["baselines"])
+    assert any(item["baseline_id"] == baseline["id"] for item in history["comparisons"])

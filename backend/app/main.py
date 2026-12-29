@@ -6,6 +6,7 @@ import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from app.intelligence import investigate, recommendations
+from app.verification import create_baseline, compare_with_baseline, verification_history
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
@@ -233,3 +234,30 @@ def get_recommendations():
     result = overview()
     items = recommendations(result)
     return {"items": items, "count": len(items)}
+
+
+@app.post("/api/verification/baselines")
+def save_verification_baseline(label: str = "Engineering baseline"):
+    """Capture current dataset KPIs as a comparison baseline in this running session."""
+    current = overview()
+    return create_baseline(label=label, kpis=current["kpis"], rows=current["rows"], source=current["source"])
+
+
+@app.get("/api/verification/baselines")
+def list_verification_baselines():
+    return {"items": verification_history()["baselines"]}
+
+
+@app.post("/api/verification/compare/{baseline_id}")
+def compare_verification(baseline_id: str):
+    """Compare active readings with a saved baseline; reports observed deltas, not causal proof."""
+    current = overview()
+    try:
+        return compare_with_baseline(baseline_id, current["kpis"], current["rows"], current["source"])
+    except KeyError as exc:
+        raise HTTPException(404, "Baseline not found. Capture a baseline in this session first.") from exc
+
+
+@app.get("/api/verification/history")
+def get_verification_history():
+    return verification_history()
