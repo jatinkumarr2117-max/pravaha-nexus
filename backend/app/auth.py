@@ -182,7 +182,7 @@ def decode_token(token: str):
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if request.method == "OPTIONS" or not path.startswith("/api/") or path in {"/api/health","/api/auth/login","/api/auth/register","/api/auth/verify-email","/api/auth/forgot-password","/api/auth/reset-password"} or path.startswith("/api/auth/oauth/"):
+        if request.method == "OPTIONS" or not path.startswith("/api/") or path in {"/api/health","/api/auth/login","/api/auth/register","/api/auth/verify-email","/api/auth/forgot-password","/api/auth/reset-password","/api/auth/bootstrap-admin"} or path.startswith("/api/auth/oauth/"):
             return await call_next(request)
         scheme,_,token = request.headers.get("Authorization","").partition(" ")
         claims = decode_token(token) if scheme.lower()=="bearer" and token else None
