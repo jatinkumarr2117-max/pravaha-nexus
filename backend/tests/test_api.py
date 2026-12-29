@@ -25,3 +25,30 @@ def test_validation_flags_negative_consumption():
     frame = demo_data(1)
     frame.loc[0, "electricity_kwh"] = -2
     assert any("negative" in e for e in validate_frame(frame))
+
+
+def test_investigation_returns_explainable_hypotheses():
+    client.post("/api/demo/load")
+    result = client.get("/api/intelligence/investigate?machine=Compressor%2001")
+    assert result.status_code == 200
+    assert result.json()["status"] == "review"
+    assert result.json()["hypotheses"]
+    assert "not confirmed faults" in result.json()["summary"]
+
+
+def test_investigation_rejects_unknown_machine():
+    client.post("/api/demo/load")
+    assert client.get("/api/intelligence/investigate?machine=Unknown").status_code == 404
+
+
+def test_recommendations_are_linked_to_alert_evidence():
+    client.post("/api/demo/load")
+    result = client.get("/api/recommendations").json()
+    assert result["count"] == len(result["items"])
+    assert all(item["evidence"] and item["action"] for item in result["items"])
+
+
+def test_validation_rejects_non_numeric_resource_value():
+    frame = demo_data(1)
+    frame.loc[0, "water_liters"] = "not-a-number"
+    assert any("non-numeric" in error for error in validate_frame(frame))
