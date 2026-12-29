@@ -1,33 +1,57 @@
-# PRAVAHA NEXUS authentication setup
+# PRAVAHA NEXUS identity and access
 
-## First-time local setup
+## First-time administrator setup
 
-The login screen has no public registration. Create the first workspace administrator from the backend folder:
+The first administrator is bootstrapped once from the backend folder because no administrator exists to authorize the initial account:
 
 ```powershell
 cd "C:\Users\JATIN KUMAR\pravaha-nexus-git\backend"
 ..\.venv\Scripts\python.exe -m app.create_admin
 ```
 
-Enter the administrator email, display name and a password of at least 12 characters when prompted. Passwords are stored as PBKDF2-SHA256 hashes; plaintext passwords are never stored.
+After that, people can create Operator accounts from the public **Create an account** screen. Self-service signup never accepts a role from the browser. New accounts are assigned Operator and cannot sign in until they verify their email. Admins can later assign Engineer or Admin roles from User access.
 
-Start the API from the repository root as usual:
+## Gmail delivery setup (verification and password recovery)
+
+1. Use a dedicated Gmail mailbox for PRAVAHA NEXUS.
+2. Enable 2-Step Verification on that Google account.
+3. Generate a Google **App Password** for mail. Do not use the normal Gmail account password.
+4. Copy `backend/.env.example` to `backend/.env` and set:
+   - `SMTP_HOST=smtp.gmail.com`
+   - `SMTP_PORT=587`
+   - `SMTP_USER=your Gmail address`
+   - `SMTP_APP_PASSWORD=the 16-character Google App Password`
+   - `SMTP_FROM=your Gmail address`
+   - `FRONTEND_URL=http://localhost:5173` for local development.
+5. Restart FastAPI after editing the environment file.
+
+Never commit `backend/.env`, share the App Password in chat, or place it in frontend variables. Gmail sends responsive branded HTML and plain-text fallback messages. Verification links expire after 24 hours; password-reset links expire after 30 minutes and are single-use. Password reset increments the session version and invalidates existing sessions.
+
+If Gmail is not configured or rejects the credentials, registration cannot complete and the interface displays a delivery error. Configure SMTP before inviting people to sign up.
+
+## Account security
+
+- Passwords are stored as PBKDF2-SHA256 hashes, never plaintext; minimum length is 12 characters.
+- Public signup always creates an unverified Operator account.
+- Admin-created accounts remain verified and role-assigned by an administrator.
+- Forgot-password responses do not reveal whether an email address is registered.
+- Session duration is 8 hours, or 30 days when the user selects Keep me signed in.
+- Account suspension, role changes and password resets revoke existing sessions.
+- Admins can create staff accounts, change roles, suspend/reactivate accounts and reset staff passwords.
+- The system must always retain at least one active Admin.
+
+## Local startup
+
+From the repository root:
 
 ```powershell
-cd "C:\Users\JATIN KUMAR\pravaha-nexus-git"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --app-dir backend --port 8000
 ```
 
-The local auth database and signing key are created in `backend/.data/` and are ignored by Git. Back up this directory if you need to preserve local accounts across machine migrations. Do not commit it.
+Start the frontend from `frontend` with `npm.cmd run dev`.
 
-## Account management
+The local auth database and signing key are stored in `backend/.data/` and ignored by Git. Back up this directory if you need to preserve local accounts. Do not commit it.
 
-Sign in as the first Admin, open **User access**, and create Engineer, Operator or additional Admin accounts. There is no public sign-up endpoint. Admins can suspend/reactivate accounts and reset passwords. The server determines the user's role; the browser cannot select or elevate it.
+## Production hardening
 
-Passwords must be at least 12 characters. Normal sessions expire after 8 hours. “Keep me signed in” creates a 30-day signed bearer token. Signing out removes the browser token. Inactive accounts are rejected by the API.
-
-## Production deployment
-
-Set `PRAVAHA_SECRET_KEY` to a stable random secret of at least 32 characters using the deployment platform's secret manager. Keep the secret stable across restarts and replicas. Use persistent storage for `PRAVAHA_AUTH_DB` / `PRAVAHA_DATA_DIR`, restrict filesystem permissions, use HTTPS, configure trusted CORS origins, and back up the SQLite database. Do not use the development-generated local key/database for a multi-instance production deployment.
-
-This authentication layer protects API routes with signed, expiring bearer sessions and role-checked account-management endpoints. It is a hackathon-grade foundation, not a substitute for a security review, rate limiting, centralized identity provider, MFA, or operational hardening before real industrial deployment.
+Set a stable `PRAVAHA_SECRET_KEY` (at least 32 characters) using the deployment platform's secret manager. Use persistent protected storage, HTTPS, trusted CORS origins, rate limiting on authentication endpoints, MFA or a managed identity provider, monitoring, and a security review before real industrial deployment. This is a hackathon-grade foundation, not production-certified identity infrastructure.
