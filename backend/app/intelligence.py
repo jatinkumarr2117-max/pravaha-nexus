@@ -57,13 +57,17 @@ def investigate(frame: pd.DataFrame, machine: str | None = None) -> dict[str, An
                 })
 
     temps = df["temperature_c"].dropna()
-    if len(temps) and (float(temps.max()) > 850 or float(temps.min()) < 0):
-        hypotheses.append({
-            "cause": "Thermal sensor, setpoint or process-control deviation",
-            "confidence": "low",
-            "why": f"Observed temperature range is {float(temps.min()):.1f} to {float(temps.max()):.1f} °C; the demo screening boundary is 0–850 °C.",
-            "checks": ["Verify sensor calibration and units.", "Compare setpoint with the approved process recipe.", "Inspect burner/element control and interlocks."]
-        })
+    if len(temps) >= 8:
+        temp_median = float(temps.median())
+        temp_mad = float((temps - temp_median).abs().median())
+        thermal_band = max(4.5 * 1.4826 * temp_mad, abs(temp_median) * 0.12, 20.0)
+        if float(temps.max()) > temp_median + thermal_band or float(temps.min()) < temp_median - thermal_band:
+            hypotheses.append({
+                "cause": "Thermal sensor, setpoint or process-control deviation",
+                "confidence": "medium",
+                "why": f"Observed temperature range {float(temps.min()):.1f} to {float(temps.max()):.1f} °C exceeds the machine's robust screening band of ±{thermal_band:.1f} °C around median {temp_median:.1f} °C.",
+                "checks": ["Verify sensor calibration and units.", "Compare setpoint with the approved process recipe.", "Inspect burner/element control and interlocks."]
+            })
 
     output = float(df["production_output"].sum())
     electricity = float(df["electricity_kwh"].sum())

@@ -73,8 +73,9 @@ def validate_frame(frame: pd.DataFrame) -> list[str]:
         errors.append("Duplicate machine/timestamp readings found.")
     numeric_cols = ["electricity_kwh", "water_liters", "fuel_kg", "production_output", "temperature_c"]
     for col in numeric_cols:
-        if pd.to_numeric(frame[col], errors="coerce").isna().any():
-            errors.append(f"{col} contains missing or non-numeric values.")
+        numeric_values = pd.to_numeric(frame[col], errors="coerce")
+        if numeric_values.isna().any() or not np.isfinite(numeric_values.to_numpy(dtype=float)).all():
+            errors.append(f"{col} contains missing, non-numeric or non-finite values.")
     statuses = frame["operating_status"].dropna().astype(str).str.upper()
     if frame["operating_status"].isna().any() or not set(statuses).issubset({"RUNNING", "IDLE", "OFF", "MAINTENANCE"}):
         errors.append("operating_status must be RUNNING, IDLE, OFF, or MAINTENANCE.")
@@ -116,12 +117,16 @@ def analyze(frame: pd.DataFrame) -> dict[str, Any]:
                            "potential_saving_kwh": 0})
     for machine, g in df.groupby("machine"):
         temps = g["temperature_c"].dropna()
-        if len(temps) > 0 and (temps.max() > 850 or temps.min() < 0):
-            alerts.append({"id": f"thermal-{machine}", "severity": "high", "category": "Thermal deviation",
-                           "machine": machine, "message": f"Temperature outlier detected for {machine}.",
-                           "evidence": f"Observed temperature range: {temps.min():.1f} to {temps.max():.1f} °C.",
-                           "recommendation": "Check sensor calibration, setpoint, burner/element control and process recipe.",
-                           "potential_saving_kwh": 0})
+        if len(temps) >= 8:
+            median_temp = float(temps.median())
+            mad_temp = float((temps - median_temp).abs().median())
+            thermal_band = max(4.5 * 1.4826 * mad_temp, abs(median_temp) * 0.12, 20.0)
+            if float(temps.max()) > median_temp + thermal_band or float(temps.min()) < median_temp - thermal_band:
+                alerts.append({"id": f"thermal-{machine}", "severity": "high", "category": "Thermal deviation",
+                               "machine": machine, "message": f"Temperature variation outside the machine's robust operating band was detected for {machine}.",
+                               "evidence": f"Median {median_temp:.1f} °C; observed range {temps.min():.1f} to {temps.max():.1f} °C; screening band ±{thermal_band:.1f} °C.",
+                               "recommendation": "Check sensor calibration, setpoint, burner/element control and process recipe against the approved operating envelope.",
+                               "potential_saving_kwh": 0})
     # Robust per-machine spike screening for each resource stream.
     for machine, g in df.groupby("machine"):
         for column, label, unit in [

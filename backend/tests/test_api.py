@@ -78,3 +78,17 @@ def test_verification_history_contains_saved_records():
     history = client.get("/api/verification/history").json()
     assert any(item["id"] == baseline["id"] for item in history["baselines"])
     assert any(item["baseline_id"] == baseline["id"] for item in history["comparisons"])
+
+
+
+def test_thermal_screening_detects_machine_relative_variations():
+    result = analyze(demo_data(30))
+    thermal_machines = {alert["machine"] for alert in result["alerts"] if alert["category"] == "Thermal deviation"}
+    assert "Furnace A" in thermal_machines
+    assert "Oven 01" in thermal_machines
+
+
+def test_validation_rejects_infinite_resource_values():
+    frame = demo_data(1)
+    frame.loc[0, "fuel_kg"] = float("inf")
+    assert any("non-finite" in error for error in validate_frame(frame))
