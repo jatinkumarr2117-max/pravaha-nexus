@@ -1,6 +1,7 @@
 from __future__ import annotations
-import base64, hashlib, hmac, json, os, secrets, sqlite3, time
+import base64, hashlib, hmac, json, os, secrets, sqlite3, time, smtplib, ssl
 from datetime import datetime, timezone
+from email.message import EmailMessage
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -52,10 +53,15 @@ def init_auth_db():
             id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
             full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
             password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT, session_version INTEGER NOT NULL DEFAULT 0)""")
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT, session_version INTEGER NOT NULL DEFAULT 0,
+            email_verified INTEGER NOT NULL DEFAULT 1, verification_token_hash TEXT, verification_expires REAL,
+            reset_token_hash TEXT, reset_expires REAL)""")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
-        if "session_version" not in columns:
-            db.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
+        migrations = {"session_version":"INTEGER NOT NULL DEFAULT 0","email_verified":"INTEGER NOT NULL DEFAULT 1",
+            "verification_token_hash":"TEXT","verification_expires":"REAL","reset_token_hash":"TEXT","reset_expires":"REAL"}
+        for name, definition in migrations.items():
+            if name not in columns:
+                db.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
 
 def _hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
@@ -92,7 +98,7 @@ def get_user_by_id(user_id: str):
         row = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
     return dict(row) if row else None
 
-def create_user(email: str, password: str, full_name: str, role: str):
+def create_user(email: str, password: str, full_name: str, role: str, email_verified: bool = True):
     init_auth_db()
     email = email.strip().lower()
     if not email or "@" not in email:
@@ -105,12 +111,13 @@ def create_user(email: str, password: str, full_name: str, role: str):
     user = {"id":secrets.token_urlsafe(18), "email":email,
             "full_name":full_name.strip() or email.split("@")[0], "role":role,
             "password_hash":_hash_password(password), "is_active":1,
-            "created_at":now, "updated_at":now, "last_login":None, "session_version":0}
+            "created_at":now, "updated_at":now, "last_login":None, "session_version":0,
+            "email_verified": int(email_verified)}
     try:
         with _connect() as db:
             db.execute("""INSERT INTO users
-                (id,email,full_name,role,password_hash,is_active,created_at,updated_at,last_login)
-                VALUES (:id,:email,:full_name,:role,:password_hash,:is_active,:created_at,:updated_at,:last_login)""", user)
+                (id,email,full_name,role,password_hash,is_active,created_at,updated_at,last_login,email_verified)
+                VALUES (:id,:email,:full_name,:role,:password_hash,:is_active,:created_at,:updated_at,:last_login,:email_verified)""", user)
     except sqlite3.IntegrityError as exc:
         raise ValueError("An account with this email already exists.") from exc
     return _public(user)
@@ -119,6 +126,8 @@ def authenticate(email: str, password: str):
     user = get_user_by_email(email)
     if not user or not user["is_active"] or not _verify_password(password, user["password_hash"]):
         return None
+    if not bool(user.get("email_verified", 1)):
+        raise HTTPException(403, "Please verify your email address before signing in.")
     now = datetime.now(timezone.utc).isoformat()
     with _connect() as db:
         db.execute("UPDATE users SET last_login=?,updated_at=? WHERE id=?", (now,now,user["id"]))
@@ -179,6 +188,14 @@ class UpdateUserBody(BaseModel):
     full_name: str | None = Field(default=None,min_length=2,max_length=100)
 class ResetPasswordBody(BaseModel):
     password: str = Field(min_length=12,max_length=256)
+class EmailBody(BaseModel):
+    email: EmailStr
+class SignupBody(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2,max_length=100)
+    password: str = Field(min_length=12,max_length=256)
+class TokenBody(BaseModel):
+    token: str = Field(min_length=20,max_length=256)
 
 def _admin(request: Request):
     user = getattr(request.state,"user",None)
@@ -247,5 +264,98 @@ def reset_user_password(user_id: str,body: ResetPasswordBody,request: Request):
         db.execute("UPDATE users SET password_hash=?,session_version=session_version+1,updated_at=? WHERE id=?",
             (_hash_password(body.password),datetime.now(timezone.utc).isoformat(),user_id))
     return {"message":"Password reset successfully. The user must sign in again."}
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+def _send_email(to_email: str, subject: str, text_body: str, html_body: str):
+    username = os.getenv("SMTP_USER", "").strip()
+    app_password = os.getenv("SMTP_APP_PASSWORD", "").replace(" ", "")
+    sender = os.getenv("SMTP_FROM", username).strip()
+    if not username or not app_password or not sender:
+        raise HTTPException(503, "Gmail SMTP is not configured by the administrator.")
+    message = EmailMessage()
+    message["Subject"], message["From"], message["To"] = subject, sender, to_email
+    message.set_content(text_body)
+    message.add_alternative(html_body, subtype="html")
+    try:
+        with smtplib.SMTP(os.getenv("SMTP_HOST", "smtp.gmail.com"), int(os.getenv("SMTP_PORT", "587")), timeout=15) as server:
+            server.ehlo()
+            server.starttls(context=ssl.create_default_context())
+            server.ehlo()
+            server.login(username, app_password)
+            server.send_message(message)
+    except (OSError, smtplib.SMTPException) as exc:
+        raise HTTPException(502, "Gmail could not deliver the email. Check SMTP settings and the Google App Password.") from exc
+
+def _email_link(parameter: str, token: str) -> str:
+    return os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/") + "/?" + parameter + "=" + token
+
+def _email_template(title: str, intro: str, link: str, action: str, expiry: str):
+    html = ("<html><body style='margin:0;background:#07130f;padding:36px;font-family:Arial;color:#e9f6ef'>"
+        "<table width='560' align='center' style='max-width:560px;background:#10231b;border:1px solid #285440;border-radius:18px;padding:36px'><tr><td>"
+        "<div style='font-size:12px;letter-spacing:3px;color:#76e7b8;font-weight:bold'>PRAVAHA NEXUS</div><h1>" + title +
+        "</h1><p style='color:#b4c9bd;line-height:1.7'>" + intro + "</p><p style='margin:30px 0'><a href='" + link +
+        "' style='background:#75e8b7;color:#082219;text-decoration:none;padding:14px 22px;border-radius:9px;font-weight:bold'>" +
+        action + "</a></p><p style='font-size:12px;color:#9ab3a5'>This link expires in " + expiry +
+        ". If you did not request this, ignore this email.</p><hr style='border:0;border-top:1px solid #284738;margin:28px 0'>"
+        "<p style='font-size:10px;letter-spacing:1px;color:#7e9b8a'>INDUSTRIAL RESOURCE INTELLIGENCE · SECURE IDENTITY</p></td></tr></table></body></html>")
+    return title + "\n\n" + intro + "\n\n" + action + ": " + link + "\n\nExpires in " + expiry, html
+
+@router.post("/register", status_code=201)
+def register(body: SignupBody):
+    try:
+        user = create_user(str(body.email), body.password, body.full_name, "Operator", email_verified=False)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    token = secrets.token_urlsafe(32)
+    with _connect() as db:
+        db.execute("UPDATE users SET verification_token_hash=?,verification_expires=? WHERE id=?",
+                   (_token_hash(token), time.time() + 86400, user["id"]))
+    text_body, html_body = _email_template("Verify your email", "Welcome to PRAVAHA NEXUS. Confirm your email to activate your account.",
+        _email_link("verify_token", token), "Verify email", "24 hours")
+    try:
+        _send_email(user["email"], "Verify your PRAVAHA NEXUS account", text_body, html_body)
+    except Exception:
+        with _connect() as db:
+            db.execute("DELETE FROM users WHERE id=?", (user["id"],))
+        raise
+    return {"message": "Account created. Check your inbox for the verification link."}
+
+@router.post("/verify-email")
+def verify_email(body: TokenBody):
+    with _connect() as db:
+        row = db.execute("SELECT id FROM users WHERE verification_token_hash=? AND verification_expires>?",
+                         (_token_hash(body.token), time.time())).fetchone()
+        if not row:
+            raise HTTPException(400, "Verification link is invalid or expired.")
+        db.execute("UPDATE users SET email_verified=1,verification_token_hash=NULL,verification_expires=NULL,updated_at=? WHERE id=?",
+                   (datetime.now(timezone.utc).isoformat(), row["id"]))
+    return {"message": "Email verified. You can now sign in."}
+
+@router.post("/forgot-password")
+def forgot_password(body: EmailBody):
+    user = get_user_by_email(str(body.email))
+    if user and user["is_active"] and bool(user.get("email_verified", 1)):
+        token = secrets.token_urlsafe(32)
+        with _connect() as db:
+            db.execute("UPDATE users SET reset_token_hash=?,reset_expires=? WHERE id=?",
+                       (_token_hash(token), time.time() + 1800, user["id"]))
+        text_body, html_body = _email_template("Reset your password", "We received a request to reset your PRAVAHA NEXUS password.",
+            _email_link("reset_token", token), "Reset password", "30 minutes")
+        _send_email(user["email"], "Reset your PRAVAHA NEXUS password", text_body, html_body)
+    return {"message": "If an active account exists for that email, a password-reset link has been sent."}
+
+@router.post("/reset-password")
+def reset_password(body: ResetPasswordBody, token: str):
+    with _connect() as db:
+        row = db.execute("SELECT id FROM users WHERE reset_token_hash=? AND reset_expires>?",
+                         (_token_hash(token), time.time())).fetchone()
+        if not row:
+            raise HTTPException(400, "Password-reset link is invalid or expired.")
+        db.execute("UPDATE users SET password_hash=?,reset_token_hash=NULL,reset_expires=NULL,session_version=session_version+1,updated_at=? WHERE id=?",
+                   (_hash_password(body.password), datetime.now(timezone.utc).isoformat(), row["id"]))
+    return {"message": "Password updated. Sign in with your new password."}
 
 init_auth_db()
