@@ -130,7 +130,7 @@ def analyze(frame: pd.DataFrame) -> dict[str, Any]:
             if peak > threshold:
                 alerts.append({"id": f"spike-{column}-{machine}", "severity": "medium",
                                "category": label, "machine": machine,
-                               "message": f"An unusually high {label.toLowerCase()} reading was found for {machine}.",
+                               "message": f"An unusually high {label.lower()} reading was found for {machine}.",
                                "evidence": f"Peak {peak:.1f} {unit}; robust screening threshold {threshold:.1f} {unit}.",
                                "recommendation": "Confirm meter quality, operating context, batch/shift effects and recent maintenance before action.",
                                "potential_saving_kwh": 0})
