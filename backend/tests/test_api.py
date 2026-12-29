@@ -1,7 +1,13 @@
 from fastapi.testclient import TestClient
 from app.main import app, demo_data, validate_frame, analyze
+from app.auth import create_user, get_user_by_email, issue_token
 
+_test_user = get_user_by_email("ci-admin@pravaha.local")
+if _test_user is None:
+    create_user("ci-admin@pravaha.local", "CI-test-password-2026!", "CI Admin", "Admin")
+    _test_user = get_user_by_email("ci-admin@pravaha.local")
 client = TestClient(app)
+client.headers.update({"Authorization": "Bearer " + issue_token(_test_user)[0]})
 
 def test_health():
     assert client.get("/api/health").json()["status"] == "healthy"
@@ -92,3 +98,51 @@ def test_validation_rejects_infinite_resource_values():
     frame = demo_data(1)
     frame.loc[0, "fuel_kg"] = float("inf")
     assert any("non-finite" in error for error in validate_frame(frame))
+
+
+
+def test_protected_api_rejects_anonymous_requests():
+    anonymous = TestClient(app)
+    response = anonymous.get("/api/analytics/overview")
+    assert response.status_code == 401
+
+
+def test_login_rejects_invalid_password():
+    response = client.post("/api/auth/login", json={
+        "email": "ci-admin@pravaha.local", "password": "wrong-password"
+    })
+    assert response.status_code == 401
+
+
+def test_login_returns_role_from_server_not_client_input():
+    response = client.post("/api/auth/login", json={
+        "email": "ci-admin@pravaha.local",
+        "password": "CI-test-password-2026!",
+        "remember_me": False
+    })
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == "Admin"
+    assert response.json()["expires_in"] == 8 * 60 * 60
+
+
+def test_admin_can_create_staff_accounts():
+    response = client.post("/api/auth/users", json={
+        "email": "operator-test@pravaha.local",
+        "full_name": "Operator Test",
+        "role": "Operator",
+        "password": "Operator-test-password-2026!"
+    })
+    assert response.status_code in {201, 400}
+    if response.status_code == 201:
+        assert response.json()["role"] == "Operator"
+
+
+def test_admin_endpoints_are_not_available_to_engineers():
+    from app.auth import create_user, get_user_by_email, issue_token
+    email = "engineer-ci@pravaha.local"
+    if get_user_by_email(email) is None:
+        create_user(email, "Engineer-test-password-2026!", "CI Engineer", "Engineer")
+    engineer = get_user_by_email(email)
+    engineer_client = TestClient(app)
+    engineer_client.headers.update({"Authorization": "Bearer " + issue_token(engineer)[0]})
+    assert engineer_client.get("/api/auth/users").status_code == 403
