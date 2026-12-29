@@ -16,6 +16,8 @@ PRAVAHA NEXUS is a hackathon-ready industrial resource intelligence MVP for elec
 - Screen for idle/off energy, unusual resource spikes, high SEC and temperature outliers.
 - Compare consumption machine-by-machine and process-by-process.
 - Review evidence and recommended engineering checks for each signal.
+- Run the explainable AI Detective to rank likely causes and return machine-specific engineering checks.
+- Retrieve a recommendations feed where each action is linked to alert evidence.
 - Explore user-defined resource reduction scenarios in the what-if lab.
 
 ## PS10 / Q010 mapping
@@ -66,8 +68,14 @@ Open http://localhost:5173. API documentation is at http://127.0.0.1:8000/docs.
 - `POST /api/data/upload` — validate and load CSV/XLSX
 - `GET /api/analytics/overview` — KPIs, machine summary, trends and alerts
 - `GET /api/alerts` — screening alerts
+- `GET /api/intelligence/investigate?machine=Compressor%2001` — explainable machine investigation hypotheses and checks
+- `GET /api/recommendations` — evidence-linked engineering recommendations
 - `POST /api/simulate` — what-if reduction scenario
 - `GET /api/template` — expected upload schema
+
+## AI Detective and explainability
+
+The AI Detective is a deterministic, explainable investigation engine. It analyses operating state, resource outliers, thermal readings and electricity SEC, then returns candidate causes, confidence bands and engineering checks with the supporting evidence. It is not a generative LLM, a confirmed root-cause diagnosis or an autonomous control system. Engineers must validate each hypothesis against site context and approved procedures.
 
 ## Safety, assumptions and limitations
 
@@ -79,7 +87,7 @@ Open http://localhost:5173. API documentation is at http://127.0.0.1:8000/docs.
 - Thermal and anomaly thresholds are demonstration defaults, not universal engineering limits.
 - Scenario outputs are estimates based on entered percentage assumptions, not measured or verified savings.
 - Active data is held in backend memory and resets when the process restarts.
-- User authentication, persistent production database, industrial connectors, configurable site baselines and validated predictive models are not included in this MVP.
+- User authentication, persistent production database, industrial connectors, configurable site baselines, verified savings ledger and validated predictive models are not included. The AI Detective uses transparent rule-based reasoning rather than a hosted LLM.
 
 ## Quality checks
 
