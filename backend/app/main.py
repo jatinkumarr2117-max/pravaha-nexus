@@ -113,6 +113,27 @@ def analyze(frame: pd.DataFrame) -> dict[str, Any]:
                            "evidence": f"Observed temperature range: {temps.min():.1f} to {temps.max():.1f} °C.",
                            "recommendation": "Check sensor calibration, setpoint, burner/element control and process recipe.",
                            "potential_saving_kwh": 0})
+    # Robust per-machine spike screening for each resource stream.
+    for machine, g in df.groupby("machine"):
+        for column, label, unit in [
+            ("electricity_kwh", "Electricity spike", "kWh"),
+            ("water_liters", "Water spike", "litres"),
+            ("fuel_kg", "Fuel spike", "kg"),
+        ]:
+            values = g[column].dropna()
+            if len(values) < 8:
+                continue
+            median = float(values.median())
+            mad = float((values - median).abs().median())
+            threshold = median + max(4.5 * 1.4826 * mad, median * 1.5, 5.0)
+            peak = float(values.max())
+            if peak > threshold:
+                alerts.append({"id": f"spike-{column}-{machine}", "severity": "medium",
+                               "category": label, "machine": machine,
+                               "message": f"An unusually high {label.toLowerCase()} reading was found for {machine}.",
+                               "evidence": f"Peak {peak:.1f} {unit}; robust screening threshold {threshold:.1f} {unit}.",
+                               "recommendation": "Confirm meter quality, operating context, batch/shift effects and recent maintenance before action.",
+                               "potential_saving_kwh": 0})
     alerts = sorted(alerts, key=lambda a: {"high": 0, "medium": 1, "low": 2}[a["severity"]])
     return {"kpis": {"electricity_kwh": round(energy, 1), "water_liters": round(water, 1),
                      "fuel_kg": round(fuel, 1), "production_units": round(output, 1),
