@@ -40,4 +40,4 @@ export default function App() {
  <footer><span>PRAVAHA NEXUS · INDUSTRIAL RESOURCE INTELLIGENCE</span><span><ShieldCheck size={14}/> HUMAN-IN-THE-LOOP DECISION SUPPORT</span></footer></>}
  </main></motion.div>;
 }
-function Kpi({icon:Icon,label,value,unit,foot}:any){return <motion.div className="kpi panel" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -5, transition: { duration: 0.2 } }}><div className="kpi-top"><span>{label}</span><div className="kpi-icon"><Icon size={18}/></div></div><div className="kpi-value">{value}<small>{unit}</small></div><div className="kpi-foot"><ArrowDownRight size={14}/>{foot}</div></div>}
+function Kpi({icon:Icon,label,value,unit,foot}:any){return <motion.div className="kpi panel" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -5, transition: { duration: 0.2 } }}><div className="kpi-top"><span>{label}</span><div className="kpi-icon"><Icon size={18}/></div></div><div className="kpi-value">{value}<small>{unit}</small></div><div className="kpi-foot"><ArrowDownRight size={14}/>{foot}</div></motion.div> }
