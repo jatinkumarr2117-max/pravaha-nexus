@@ -1,9 +1,9 @@
 name: PRAVAHA NEXUS CI
 on:
   push:
-    branches: [main, "design/command-centre-2.0", "deployment/neon-render"]
+    branches: [main, "design/command-centre-2.0", "deployment/neon-render", "perf/auth-db-latency"]
   pull_request:
-    branches: [main, "design/command-centre-2.0"]
+    branches: [main, "design/command-centre-2.0", "deployment/neon-render"]
 jobs:
   backend:
     runs-on: ubuntu-latest
