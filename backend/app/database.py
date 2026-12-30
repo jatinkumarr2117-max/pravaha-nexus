@@ -4,9 +4,40 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
+
+_POOL = None
+_POOL_LOCK = threading.Lock()
+
+
+def _postgres_pool():
+    """Create one bounded connection pool per API worker process."""
+    global _POOL
+    if _POOL is None:
+        with _POOL_LOCK:
+            if _POOL is None:
+                try:
+                    from psycopg_pool import ConnectionPool
+                    from psycopg.rows import dict_row
+                except ImportError as exc:
+                    raise RuntimeError("PostgreSQL pooling requires psycopg_pool. Install backend requirements.") from exc
+                conninfo = DATABASE_URL
+                if conninfo.startswith(("postgres://", "postgresql://")) and "sslmode=" not in conninfo:
+                    conninfo += ("&" if "?" in conninfo else "?") + "sslmode=require"
+                pool = ConnectionPool(
+                    conninfo=conninfo,
+                    min_size=1,
+                    max_size=5,
+                    timeout=10,
+                    kwargs={"connect_timeout": 10, "row_factory": dict_row},
+                    open=False,
+                )
+                pool.open(wait=True)
+                _POOL = pool
+    return _POOL
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
@@ -71,6 +102,14 @@ def connect() -> Connection:
 
 @contextmanager
 def session() -> Iterator[Connection]:
+    if USE_POSTGRES:
+        # Returning a connection to the pool avoids a fresh TLS/database handshake
+        # for every login, session check, and API request. The pool context also
+        # commits on success and rolls back on exceptions.
+        with _postgres_pool().connection() as raw_connection:
+            yield Connection(raw_connection)
+        return
+
     connection = connect()
     try:
         yield connection
