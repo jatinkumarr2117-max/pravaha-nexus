@@ -59,40 +59,40 @@ def init_auth_db():
         if _AUTH_DB_INITIALIZED:
             return
         with _connect() as db:
-        if USE_POSTGRES:
-            db.execute("""CREATE TABLE IF NOT EXISTS users (
-                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
-                full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
-                password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT,
-                session_version INTEGER NOT NULL DEFAULT 0, email_verified INTEGER NOT NULL DEFAULT 1,
-                verification_token_hash TEXT, verification_expires DOUBLE PRECISION,
-                reset_token_hash TEXT, reset_expires DOUBLE PRECISION)""")
-            columns = {row["column_name"] for row in db.execute(
-                "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users'").fetchall()}
-        else:
-            db.execute("""CREATE TABLE IF NOT EXISTS users (
-                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
-                password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT,
-                session_version INTEGER NOT NULL DEFAULT 0, email_verified INTEGER NOT NULL DEFAULT 1,
-                verification_token_hash TEXT, verification_expires REAL,
-                reset_token_hash TEXT, reset_expires REAL)""")
-            columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
-        migrations = {"session_version":"INTEGER NOT NULL DEFAULT 0","email_verified":"INTEGER NOT NULL DEFAULT 1",
-            "verification_token_hash":"TEXT","verification_expires":"DOUBLE PRECISION" if USE_POSTGRES else "REAL",
-            "reset_token_hash":"TEXT","reset_expires":"DOUBLE PRECISION" if USE_POSTGRES else "REAL"}
-        for name, definition in migrations.items():
-            if name not in columns:
-                db.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
-        db.execute("""CREATE TABLE IF NOT EXISTS oauth_accounts (
-            provider TEXT NOT NULL CHECK(provider IN ('google','github')),
-            provider_user_id TEXT NOT NULL,
-            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            created_at TEXT NOT NULL,
-            PRIMARY KEY(provider, provider_user_id),
-            UNIQUE(provider, user_id))""")
+            if USE_POSTGRES:
+                db.execute("""CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+                    full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
+                    password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT,
+                    session_version INTEGER NOT NULL DEFAULT 0, email_verified INTEGER NOT NULL DEFAULT 1,
+                    verification_token_hash TEXT, verification_expires DOUBLE PRECISION,
+                    reset_token_hash TEXT, reset_expires DOUBLE PRECISION)""")
+                columns = {row["column_name"] for row in db.execute(
+                    "SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users'").fetchall()}
+            else:
+                db.execute("""CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('Admin','Engineer','Operator')),
+                    password_hash TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login TEXT,
+                    session_version INTEGER NOT NULL DEFAULT 0, email_verified INTEGER NOT NULL DEFAULT 1,
+                    verification_token_hash TEXT, verification_expires REAL,
+                    reset_token_hash TEXT, reset_expires REAL)""")
+                columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
+            migrations = {"session_version":"INTEGER NOT NULL DEFAULT 0","email_verified":"INTEGER NOT NULL DEFAULT 1",
+                "verification_token_hash":"TEXT","verification_expires":"DOUBLE PRECISION" if USE_POSTGRES else "REAL",
+                "reset_token_hash":"TEXT","reset_expires":"DOUBLE PRECISION" if USE_POSTGRES else "REAL"}
+            for name, definition in migrations.items():
+                if name not in columns:
+                    db.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
+            db.execute("""CREATE TABLE IF NOT EXISTS oauth_accounts (
+                provider TEXT NOT NULL CHECK(provider IN ('google','github')),
+                provider_user_id TEXT NOT NULL,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(provider, provider_user_id),
+                UNIQUE(provider, user_id))""")
 
         _AUTH_DB_INITIALIZED = True
 
