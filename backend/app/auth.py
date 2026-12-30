@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from dotenv import load_dotenv
 from typing import Any
+from threading import Lock
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 import httpx
@@ -45,8 +46,19 @@ def _connect():
     with _database_session() as db:
         yield db
 
+_AUTH_DB_INITIALIZED = False
+_AUTH_DB_INIT_LOCK = Lock()
+
+
 def init_auth_db():
-    with _connect() as db:
+    """Run schema creation/migrations once per worker, not on every request."""
+    global _AUTH_DB_INITIALIZED
+    if _AUTH_DB_INITIALIZED:
+        return
+    with _AUTH_DB_INIT_LOCK:
+        if _AUTH_DB_INITIALIZED:
+            return
+        with _connect() as db:
         if USE_POSTGRES:
             db.execute("""CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
@@ -81,6 +93,8 @@ def init_auth_db():
             created_at TEXT NOT NULL,
             PRIMARY KEY(provider, provider_user_id),
             UNIQUE(provider, user_id))""")
+
+        _AUTH_DB_INITIALIZED = True
 
 def _hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
