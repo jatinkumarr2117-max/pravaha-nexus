@@ -23,7 +23,6 @@ import {
   UserRound,
   CheckCircle2,
   KeyRound,
-  Github,
 } from "lucide-react";
 
 type User = {
@@ -63,19 +62,6 @@ export default function AuthExperience({
   const [resetToken, setResetToken] = useState("");
 
   useEffect(() => {
-    const fragment = new URLSearchParams(window.location.hash.slice(1));
-    const oauthError = fragment.get("oauth_error");
-
-    if (oauthError) {
-      setPage("login");
-      setError(oauthError);
-      window.history.replaceState(
-        {},
-        "",
-        window.location.pathname + window.location.search
-      );
-    }
-
     const query = new URLSearchParams(window.location.search);
     const verify = query.get("verify_token");
     const reset = query.get("reset_token");
@@ -112,13 +98,6 @@ export default function AuthExperience({
     setError("");
     setNotice("");
     setPage(next);
-  };
-
-  const startOAuth = (provider: "google" | "github") => {
-    setError("");
-    window.location.assign(
-      `${api.defaults.baseURL || "http://127.0.0.1:8000"}/api/auth/oauth/${provider}`
-    );
   };
 
   const submitLogin = async (e: FormEvent) => {
@@ -311,7 +290,7 @@ export default function AuthExperience({
     signup: {
       eyebrow: "CREATE YOUR WORKSPACE ID",
       title: "Join the signal.",
-      desc: "Create your account and verify your email to get started.",
+      desc: "Create your account with your name, email and password.",
     },
     forgot: {
       eyebrow: "ACCOUNT RECOVERY",
@@ -591,38 +570,6 @@ export default function AuthExperience({
                   <p>{panelTitle[page].desc}</p>
                 </div>
 
-                {page === "login" || page === "signup" ? (
-                  <>
-                    <div className="oauth-stack">
-                      <button
-                        type="button"
-                        className="oauth-button"
-                        onClick={() => startOAuth("google")}
-                      >
-                        <span className="oauth-google-mark">G</span>
-                        <span>Continue with Google</span>
-                        <ArrowRight size={15} />
-                      </button>
-
-                      <button
-                        type="button"
-                        className="oauth-button"
-                        onClick={() => startOAuth("github")}
-                      >
-                        <Github size={18} />
-                        <span>Continue with GitHub</span>
-                        <ArrowRight size={15} />
-                      </button>
-                    </div>
-
-                    <div className="auth-divider">
-                      <span />
-                      OR CONTINUE WITH EMAIL
-                      <span />
-                    </div>
-                  </>
-                ) : null}
-
                 {page === "verify" ? (
                   <div className="login-help">
                     <span className="auth-spinner" />
@@ -747,9 +694,7 @@ export default function AuthExperience({
                     <div className="login-help">
                       <ShieldCheck size={15} />
                       <span>
-                        New accounts start with the Operator role. An
-                        administrator can grant additional access after
-                        verification.
+                        Your account is ready to use after registration. An administrator can grant additional access when needed.
                       </span>
                     </div>
 
