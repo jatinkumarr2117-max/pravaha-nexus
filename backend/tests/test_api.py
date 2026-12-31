@@ -1,7 +1,13 @@
 from fastapi.testclient import TestClient
 from app.main import app, demo_data, validate_frame, analyze
+from app.auth import create_user, get_user_by_email, issue_token
 
+_test_user = get_user_by_email("ci-admin@example.com")
+if _test_user is None:
+    create_user("ci-admin@example.com", "CI-test-password-2026!", "CI Admin", "Admin")
+    _test_user = get_user_by_email("ci-admin@example.com")
 client = TestClient(app)
+client.headers.update({"Authorization": "Bearer " + issue_token(_test_user)[0]})
 
 def test_health():
     assert client.get("/api/health").json()["status"] == "healthy"
@@ -92,3 +98,112 @@ def test_validation_rejects_infinite_resource_values():
     frame = demo_data(1)
     frame.loc[0, "fuel_kg"] = float("inf")
     assert any("non-finite" in error for error in validate_frame(frame))
+
+
+
+def test_protected_api_rejects_anonymous_requests():
+    anonymous = TestClient(app)
+    response = anonymous.get("/api/analytics/overview")
+    assert response.status_code == 401
+
+
+def test_login_rejects_invalid_password():
+    response = client.post("/api/auth/login", json={
+        "email": "ci-admin@example.com", "password": "wrong-password"
+    })
+    assert response.status_code == 401
+
+
+def test_login_returns_role_from_server_not_client_input():
+    response = client.post("/api/auth/login", json={
+        "email": "ci-admin@example.com",
+        "password": "CI-test-password-2026!",
+        "remember_me": False
+    })
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == "Admin"
+    assert response.json()["expires_in"] == 8 * 60 * 60
+
+
+def test_admin_can_create_staff_accounts():
+    response = client.post("/api/auth/users", json={
+        "email": "operator-test@example.com",
+        "full_name": "Operator Test",
+        "role": "Operator",
+        "password": "Operator-test-password-2026!"
+    })
+    assert response.status_code in {201, 400}
+    if response.status_code == 201:
+        assert response.json()["role"] == "Operator"
+
+
+def test_admin_endpoints_are_not_available_to_engineers():
+    from app.auth import create_user, get_user_by_email, issue_token
+    email = "engineer-ci@example.com"
+    if get_user_by_email(email) is None:
+        create_user(email, "Engineer-test-password-2026!", "CI Engineer", "Engineer")
+    engineer = get_user_by_email(email)
+    engineer_client = TestClient(app)
+    engineer_client.headers.update({"Authorization": "Bearer " + issue_token(engineer)[0]})
+    assert engineer_client.get("/api/auth/users").status_code == 403
+
+
+def test_public_signup_requires_email_verification(monkeypatch):
+    import app.auth as auth
+    sent = {}
+    monkeypatch.setattr(auth, "_send_email", lambda to, subject, text, html: sent.update(text=text))
+    email = "signup-flow@example.com"
+    response = TestClient(app).post("/api/auth/register", json={
+        "email": email, "full_name": "Signup Flow", "password": "Signup-test-password-2026!"
+    })
+    assert response.status_code == 201
+    assert "verification" in response.json()["message"].lower()
+    assert TestClient(app).post("/api/auth/login", json={"email": email, "password": "Signup-test-password-2026!"}).status_code == 403
+    token = sent["text"].split("Verify email: ", 1)[1].split()[0].split("verify_token=", 1)[1]
+    verified = TestClient(app).post("/api/auth/verify-email", json={"token": token})
+    assert verified.status_code == 200
+    assert TestClient(app).post("/api/auth/login", json={"email": email, "password": "Signup-test-password-2026!"}).status_code == 200
+
+
+def test_forgot_password_sends_single_use_reset_link(monkeypatch):
+    import app.auth as auth
+    sent = {}
+    monkeypatch.setattr(auth, "_send_email", lambda to, subject, text, html: sent.update(text=text))
+    email = "password-reset@example.com"
+    if auth.get_user_by_email(email) is None:
+        auth.create_user(email, "Original-test-password-2026!", "Password Reset", "Operator")
+    response = TestClient(app).post("/api/auth/forgot-password", json={"email": email})
+    assert response.status_code == 200
+    token = sent["text"].split("Reset password: ", 1)[1].split()[0].split("reset_token=", 1)[1]
+    reset = TestClient(app).post("/api/auth/reset-password", params={"token": token},
+        json={"password": "Changed-test-password-2026!"})
+    assert reset.status_code == 200
+    assert TestClient(app).post("/api/auth/login", json={"email": email, "password": "Changed-test-password-2026!"}).status_code == 200
+    assert TestClient(app).post("/api/auth/reset-password", params={"token": token},
+        json={"password": "Another-test-password-2026!"}).status_code == 400
+
+
+def test_oauth_identity_is_verified_linked_and_defaults_to_operator():
+    import app.auth as auth
+    email = "oauth-link-ci@example.com"
+    first = auth._oauth_user("google", "google-subject-ci-001", email, "OAuth Link CI")
+    second = auth._oauth_user("google", "google-subject-ci-001", email, "OAuth Link CI")
+    github = auth._oauth_user("github", "github-subject-ci-001", email, "OAuth Link CI")
+    assert first["id"] == second["id"] == github["id"]
+    assert first["role"] == "Operator"
+    assert first["email_verified"] == 1
+
+
+def test_oauth_start_requires_provider_credentials(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_CLIENT_SECRET", raising=False)
+    response = TestClient(app).get("/api/auth/oauth/google", follow_redirects=False)
+    assert response.status_code == 503
+
+
+def test_oauth_callback_rejects_invalid_state():
+    response = TestClient(app).get(
+        "/api/auth/oauth/google/callback?code=fake-code&state=invalid",
+        follow_redirects=False)
+    assert response.status_code == 303
+    assert "oauth_error=" in response.headers["location"]

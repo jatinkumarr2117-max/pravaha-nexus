@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
+import AuthExperience from "./AuthExperience";
 import { motion } from "framer-motion";
 import axios from "axios";
 import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, BrainCircuit, CheckCircle2, ChevronRight, Factory, Flame, Gauge, Leaf, RefreshCw, Settings2, ShieldCheck, Upload, Waves, Zap } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, BarChart, Bar } from "recharts";
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000" });
+api.interceptors.request.use(config => { const token = localStorage.getItem("pravaha_access_token") || sessionStorage.getItem("pravaha_access_token"); if (token) { config.headers = config.headers || {}; config.headers.Authorization = `Bearer ${token}`; } return config; });
 type Alert = { id:string; severity:string; category:string; machine:string; message:string; evidence:string; recommendation:string; potential_saving_kwh:number };
 type Data = { kpis: { electricity_kwh:number; water_liters:number; fuel_kg:number; production_units:number; sec_kwh_per_unit:number|null; estimated_electricity_cost_inr:number }; machine_summary:any[]; alerts:Alert[]; hourly:any[]; source:string; rows:number };
 const money = (n:number) => new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(n);
-export default function App() {
+function Dashboard() {
  const [data,setData] = useState<Data|null>(null), [busy,setBusy] = useState(false), [error,setError] = useState("");
  const [notice,setNotice] = useState(""), [scenario,setScenario] = useState({electricity:10,water:8,fuel:5}), [simulation,setSimulation] = useState<any>(null), [tab,setTab] = useState("Overview");
  const [selectedMachine,setSelectedMachine] = useState("Compressor 01"), [investigation,setInvestigation] = useState<any>(null), [investigating,setInvestigating] = useState(false);
@@ -42,3 +44,26 @@ export default function App() {
 }
 function Kpi({icon:Icon,label,value,unit,foot}:any){return <motion.div className="kpi panel" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -5, transition: { duration: 0.2 } }}><div className="kpi-top"><span>{label}</span><div className="kpi-icon"><Icon size={18}/></div></div><div className="kpi-value">{value}<small>{unit}</small></div><div className="kpi-foot"><ArrowDownRight size={14}/>{foot}</div></motion.div> }
 
+
+export default function App() {
+ const [light,setLight] = useState(false);
+ const [authReady,setAuthReady] = useState(false);
+ const [entered,setEntered] = useState(false);
+ useEffect(() => {
+  const fragment = new URLSearchParams(window.location.hash.slice(1));
+  const oauthToken = fragment.get("oauth_token");
+  if (oauthToken) {
+   sessionStorage.setItem("pravaha_access_token", oauthToken);
+   window.history.replaceState({}, "", window.location.pathname + window.location.search);
+  }
+  const token = localStorage.getItem("pravaha_access_token") || sessionStorage.getItem("pravaha_access_token");
+  if (!token) { setAuthReady(true); return; }
+  api.get("/api/auth/me")
+   .then(() => setEntered(true))
+   .catch(() => { localStorage.removeItem("pravaha_access_token"); sessionStorage.removeItem("pravaha_access_token"); })
+   .finally(() => setAuthReady(true));
+ }, []);
+ if (!authReady) return <div className="auth-loading"><span className="auth-spinner"/> RESTORING SECURE WORKSPACE SESSION</div>;
+ if (!entered) return <AuthExperience light={light} onTheme={() => setLight(v => !v)} onAuthenticated={() => setEntered(true)} />;
+ return <Dashboard />;
+}
