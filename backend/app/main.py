@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.intelligence import investigate, recommendations
 from app.verification import create_baseline, compare_with_baseline, verification_history
 from app.auth import AuthMiddleware, router as auth_router
-from app.database import session as db_session
+from app.database import session as db_session, USE_POSTGRES
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
@@ -213,12 +213,23 @@ def root():
 
 @app.get("/api/health")
 def health():
+    """Lightweight liveness endpoint for Render; do not open a Neon connection every probe."""
+    return {
+        "status": "healthy",
+        "database": "postgres-configured" if USE_POSTGRES else "local",
+        "service": "pravaha-nexus-api",
+    }
+
+
+@app.get("/api/ready")
+def readiness():
+    """Explicit database readiness check for diagnostics and deployment verification."""
     try:
         with db_session() as db:
             db.execute("SELECT 1").fetchone()
-        return {"status": "healthy", "database": "connected", "service": "pravaha-nexus-api"}
-    except Exception:
-        raise HTTPException(503, "Database connection is unavailable.")
+        return {"status": "ready", "database": "connected", "service": "pravaha-nexus-api"}
+    except Exception as exc:
+        raise HTTPException(503, "Database connection is unavailable.") from exc
 
 @app.post("/api/demo/load")
 def load_demo():
