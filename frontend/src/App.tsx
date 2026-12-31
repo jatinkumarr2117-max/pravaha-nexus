@@ -6,7 +6,7 @@ import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3,
   BrainCircuit, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Command,
   Factory, FileUp, Flame, Gauge, Leaf, Menu, RefreshCw, Search, Settings2,
-  ShieldCheck, Sparkles, TrendingDown, Waves, X, Zap
+  ShieldCheck, Sparkles, TrendingDown, Waves, X, Zap, LogOut
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -89,7 +89,7 @@ const number = (n: number) =>
     maximumFractionDigits: 0
   });
 
-function Dashboard() {
+function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -423,6 +423,15 @@ function Dashboard() {
             <div className="nx-avatar" title="Workspace user">
               PN
             </div>
+
+            <button
+              className="nx-icon-button nx-logout-button"
+              onClick={onLogout}
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <LogOut size={17} />
+            </button>
           </div>
         </header>
 
@@ -1509,22 +1518,6 @@ export default function App() {
   const [entered, setEntered] = useState(false);
 
   useEffect(() => {
-    const fragment = new URLSearchParams(
-      window.location.hash.slice(1)
-    );
-
-    const oauthToken = fragment.get("oauth_token");
-
-    if (oauthToken) {
-      sessionStorage.setItem("pravaha_access_token", oauthToken);
-
-      window.history.replaceState(
-        {},
-        "",
-        window.location.pathname + window.location.search
-      );
-    }
-
     const token =
       localStorage.getItem("pravaha_access_token") ||
       sessionStorage.getItem("pravaha_access_token");
@@ -1563,5 +1556,11 @@ export default function App() {
     );
   }
 
-  return <Dashboard />;
+  const logout = () => {
+    localStorage.removeItem("pravaha_access_token");
+    sessionStorage.removeItem("pravaha_access_token");
+    setEntered(false);
+  };
+
+  return <Dashboard onLogout={logout} />;
 }
