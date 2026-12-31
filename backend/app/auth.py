@@ -155,8 +155,6 @@ def authenticate(email: str, password: str):
     user = get_user_by_email(email)
     if not user or not user["is_active"] or not _verify_password(password, user["password_hash"]):
         return None
-    if not bool(user.get("email_verified", 1)):
-        raise HTTPException(403, "Please verify your email address before signing in.")
     now = datetime.now(timezone.utc).isoformat()
     with _connect() as db:
         db.execute("UPDATE users SET last_login=?,updated_at=? WHERE id=?", (now,now,user["id"]))
