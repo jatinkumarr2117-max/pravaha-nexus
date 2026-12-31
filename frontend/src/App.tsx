@@ -1,69 +1,1567 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AuthExperience from "./AuthExperience";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import axios from "axios";
-import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, BrainCircuit, CheckCircle2, ChevronRight, Factory, Flame, Gauge, Leaf, RefreshCw, Settings2, ShieldCheck, Upload, Waves, Zap } from "lucide-react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, BarChart, Bar } from "recharts";
+import {
+  Activity, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3,
+  BrainCircuit, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Command,
+  Factory, FileUp, Flame, Gauge, Leaf, Menu, RefreshCw, Search, Settings2,
+  ShieldCheck, Sparkles, TrendingDown, Waves, X, Zap
+} from "lucide-react";
+import {
+  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  BarChart, Bar
+} from "recharts";
+import "./nexus-refresh.css";
 
-const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000" });
-api.interceptors.request.use(config => { const token = localStorage.getItem("pravaha_access_token") || sessionStorage.getItem("pravaha_access_token"); if (token) { config.headers = config.headers || {}; config.headers.Authorization = `Bearer ${token}`; } return config; });
-type Alert = { id:string; severity:string; category:string; machine:string; message:string; evidence:string; recommendation:string; potential_saving_kwh:number };
-type Data = { kpis: { electricity_kwh:number; water_liters:number; fuel_kg:number; production_units:number; sec_kwh_per_unit:number|null; estimated_electricity_cost_inr:number }; machine_summary:any[]; alerts:Alert[]; hourly:any[]; source:string; rows:number };
-const money = (n:number) => new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(n);
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
+});
+
+api.interceptors.request.use(config => {
+  const token =
+    localStorage.getItem("pravaha_access_token") ||
+    sessionStorage.getItem("pravaha_access_token");
+
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+
+  return config;
+});
+
+type AlertItem = {
+  id: string;
+  severity: string;
+  category: string;
+  machine: string;
+  message: string;
+  evidence: string;
+  recommendation: string;
+  potential_saving_kwh: number;
+};
+
+type Data = {
+  kpis: {
+    electricity_kwh: number;
+    water_liters: number;
+    fuel_kg: number;
+    production_units: number;
+    sec_kwh_per_unit: number | null;
+    estimated_electricity_cost_inr: number;
+  };
+  machine_summary: any[];
+  alerts: AlertItem[];
+  hourly: any[];
+  source: string;
+  rows: number;
+};
+
+type Tab =
+  | "Overview"
+  | "Resources"
+  | "Signals"
+  | "AI Detective"
+  | "Recommendations"
+  | "Verification"
+  | "What-if Lab";
+
+const nav: { label: Tab; icon: any; hint: string }[] = [
+  { label: "Overview", icon: Gauge, hint: "Your plant at a glance" },
+  { label: "Resources", icon: Waves, hint: "Consumption and assets" },
+  { label: "Signals", icon: Activity, hint: "Anomalies and evidence" },
+  { label: "AI Detective", icon: BrainCircuit, hint: "Investigate root causes" },
+  { label: "Recommendations", icon: Leaf, hint: "Prioritised actions" },
+  { label: "Verification", icon: ShieldCheck, hint: "Measure improvements" },
+  { label: "What-if Lab", icon: Settings2, hint: "Explore scenarios" },
+];
+
+const money = (n: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0
+  }).format(n || 0);
+
+const number = (n: number) =>
+  Number(n || 0).toLocaleString("en-IN", {
+    maximumFractionDigits: 0
+  });
+
 function Dashboard() {
- const [data,setData] = useState<Data|null>(null), [busy,setBusy] = useState(false), [error,setError] = useState("");
- const [notice,setNotice] = useState(""), [scenario,setScenario] = useState({electricity:10,water:8,fuel:5}), [simulation,setSimulation] = useState<any>(null), [tab,setTab] = useState("Overview");
- const [selectedMachine,setSelectedMachine] = useState("Compressor 01"), [investigation,setInvestigation] = useState<any>(null), [investigating,setInvestigating] = useState(false);
- const [recommendationItems,setRecommendationItems] = useState<any[]>([]), [baseline,setBaseline] = useState<any>(null), [verification,setVerification] = useState<any>(null), [verifying,setVerifying] = useState(false);
- const refresh = async () => { setBusy(true); setError(""); try { const r=await api.get("/api/analytics/overview"); setData(r.data); } catch { setError("Backend is not responding. Start the FastAPI server and retry."); } finally { setBusy(false); } };
- const loadDemo = async () => { setBusy(true); try { const r=await api.post("/api/demo/load"); setNotice(r.data.message); await refresh(); } catch { setError("Could not load demo dataset. Check backend connection."); } finally { setBusy(false); } };
- useEffect(()=>{ refresh(); },[]);
- const loadRecommendations = async () => { try { const r=await api.get("/api/recommendations"); setRecommendationItems(r.data.items); } catch { setError("Could not load recommendations."); } };
- const saveBaseline = async () => { setVerifying(true); setError(""); try { const r=await api.post("/api/verification/baselines",null,{params:{label:"Dashboard baseline"}}); setBaseline(r.data); setVerification(null); setNotice("Baseline captured for this backend session."); } catch { setError("Could not capture baseline."); } finally { setVerifying(false); } };
- const compareBaseline = async () => { if(!baseline)return; setVerifying(true); setError(""); try { const r=await api.post("/api/verification/compare/"+baseline.id); setVerification(r.data); } catch { setError("Could not compare the active dataset with this baseline."); } finally { setVerifying(false); } };
- const runInvestigation = async () => { setInvestigating(true); setError(""); try { const r=await api.get("/api/intelligence/investigate",{params:{machine:selectedMachine}}); setInvestigation(r.data); } catch { setError("Investigation could not be completed. Check the active dataset and backend."); } finally { setInvestigating(false); } };
- const runSimulation = async () => { try { const r=await api.post("/api/simulate",null,{params:{electricity_reduction_percent:scenario.electricity,water_reduction_percent:scenario.water,fuel_reduction_percent:scenario.fuel}}); setSimulation(r.data); } catch { setError("Simulation failed."); } };
- const upload = async (file?:File) => { if(!file)return; const form=new FormData(); form.append("file",file); try { const r=await api.post("/api/data/upload",form); setNotice(`Accepted ${r.data.rows} readings from uploaded file.`); await refresh(); } catch(e:any) { setError(e?.response?.data?.detail?.errors?.join(" ") || "Upload failed. Check required columns and file format."); } };
- const k=data?.kpis;
- const nav=[["Overview",Gauge],["Resource flows",Waves],["Anomaly intelligence",BrainCircuit],["AI Detective",BrainCircuit],["Recommendations",Leaf],["Verification",ShieldCheck],["What-if lab",Settings2]];
- return <motion.div className="app-shell" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.45, ease: "easeOut" }}><aside className="sidebar"><div className="brand"><div className="brand-mark"><Activity size={23}/></div><div><b>PRAVAHA</b><small>NEXUS INTELLIGENCE</small></div></div><div className="side-label">WORKSPACE</div>{nav.map(([name,Icon]:any)=><motion.button key={name} whileHover={{ x: 4 }} whileTap={{ scale: 0.98 }} transition={{ duration: 0.16 }} className={tab===name?"nav active":"nav"} onClick={()=>setTab(name)}><Icon size={17}/>{name}<ChevronRight size={14} className="nav-arrow"/></motion.button>)}<div className="side-bottom"><div className="live-dot"/> DEMO ENVIRONMENT <span>v1.0</span></div></aside>
- <main className="main"><header className="topbar"><div><div className="eyebrow">INDUSTRIAL RESOURCE INTELLIGENCE / PS10 · Q010</div><h1>{tab}</h1></div><div className="top-actions"><span className="source-pill"><span className="live-dot"/>{data?.source||"Connecting"}</span><button className="icon-btn" onClick={refresh} title="Refresh"><RefreshCw size={17}/></button><label className="upload-btn"><Upload size={16}/> Import data<input type="file" accept=".csv,.xlsx" hidden onChange={e=>upload(e.target.files?.[0])}/></label></div></header>
- {error&&<div className="notice error"><AlertTriangle size={17}/>{error}</div>}{notice&&<div className="notice"><CheckCircle2 size={17}/>{notice}<button onClick={()=>setNotice("")}>Dismiss</button></div>}
- {!data?<div className="empty"><Factory size={42}/><h2>Connect your factory data</h2><p>Load the labelled synthetic factory dataset to explore the complete demo.</p><button className="primary" onClick={loadDemo}>Load 30-day demo data</button></div>:<>
- <section className="welcome"><div><div className="eyebrow mint">FACTORY PULSE · LIVE ANALYTICS</div><h2>See the waste.<br/><em>Understand the why.</em></h2><p>One intelligence layer for energy, water, fuel and process efficiency.</p></div><div className="welcome-art"><div className="orbit o1"/><div className="orbit o2"/><Factory size={66}/><span className="orbit-tag">NEXUS CORE / ACTIVE</span></div></section>
- <section className="kpi-grid"><Kpi icon={Zap} label="Electricity consumed" value={k!.electricity_kwh.toLocaleString("en-IN",{maximumFractionDigits:0})} unit="kWh" foot={money(k!.estimated_electricity_cost_inr)+" estimated cost"}/><Kpi icon={Waves} label="Water consumed" value={k!.water_liters.toLocaleString("en-IN",{maximumFractionDigits:0})} unit="litres" foot="Across monitored processes"/><Kpi icon={Flame} label="Fuel consumed" value={k!.fuel_kg.toLocaleString("en-IN",{maximumFractionDigits:0})} unit="kg" foot="Thermal process demand"/><Kpi icon={Gauge} label="Specific energy" value={k!.sec_kwh_per_unit?.toFixed(2)??"N/A"} unit="kWh / unit" foot={k!.production_units.toLocaleString("en-IN",{maximumFractionDigits:0})+" units produced"}/></section>
- {tab==="Overview"||tab==="Resource flows"?<section className="chart-grid"><div className="panel chart-panel"><div className="panel-head"><div><div className="eyebrow">CONSUMPTION TREND</div><h3>Electricity profile</h3></div><span className="mini-tag">LAST 72 HOURS</span></div><div className="chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data.hourly}><defs><linearGradient id="energyFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#5ee1b4" stopOpacity={.3}/><stop offset="100%" stopColor="#5ee1b4" stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#203a36" strokeDasharray="3 5" vertical={false}/><XAxis dataKey="hour" tick={{fill:"#7d9990",fontSize:10}} interval={11}/><YAxis tick={{fill:"#7d9990",fontSize:10}}/><Tooltip contentStyle={{background:"#102622",border:"1px solid #31544a",borderRadius:10}}/><Area type="monotone" dataKey="electricity_kwh" stroke="#65e2b7" strokeWidth={2} fill="url(#energyFill)"/></AreaChart></ResponsiveContainer></div></div><div className="panel insight-panel"><div className="eyebrow">INTELLIGENCE SNAPSHOT</div><h3>Resource economics</h3><div className="economy-row"><span>Electricity cost estimate</span><b>{money(k!.estimated_electricity_cost_inr)}</b></div><div className="economy-row"><span>Readings analysed</span><b>{data.rows.toLocaleString("en-IN")}</b></div><div className="economy-row"><span>Machines monitored</span><b>{data.machine_summary.length}</b></div><div className="economy-row"><span>Open signals</span><b className="mint-text">{data.alerts.length}</b></div><div className="method-note"><ShieldCheck size={16}/> Cost uses an illustrative tariff of ₹8/kWh. Change to your site's tariff before business use.</div></div></section>:null}
- {tab==="Overview"||tab==="Anomaly intelligence"?<section className="panel alerts-panel"><div className="panel-head"><div><div className="eyebrow">WATCHER / EVIDENCE-LED DETECTION</div><h3>Signals requiring investigation</h3></div><span className="count-pill">{data.alerts.length} signals</span></div>{data.alerts.length?data.alerts.slice(0,12).map(a=><div className="alert-row" key={a.id}><div className={"severity "+a.severity}><AlertTriangle size={17}/></div><div className="alert-copy"><div className="alert-title"><b>{a.category}</b><span>{a.machine}</span></div><p>{a.message}</p><small>{a.evidence}</small><div className="recommendation"><Leaf size={14}/>{a.recommendation}</div></div><span className={"severity-label "+a.severity}>{a.severity}</span></div>):<div className="no-alert"><CheckCircle2/> No signals detected in the current dataset.</div>}</section>:null}
- {tab==="Overview"||tab==="Resource flows"?<section className="panel table-panel"><div className="panel-head"><div><div className="eyebrow">PROCESS-LEVEL BREAKDOWN</div><h3>Machine performance</h3></div><span className="mini-tag">ALL RESOURCES</span></div><div className="table-wrap"><table><thead><tr><th>MACHINE / PROCESS</th><th>ELECTRICITY</th><th>WATER</th><th>FUEL</th><th>OUTPUT</th><th>SEC</th></tr></thead><tbody>{data.machine_summary.map((m:any)=><tr key={m.machine}><td><b>{m.machine}</b><small>{m.department}</small></td><td>{Number(m.electricity_kwh).toLocaleString("en-IN",{maximumFractionDigits:0})} kWh</td><td>{Number(m.water_liters).toLocaleString("en-IN",{maximumFractionDigits:0})} L</td><td>{Number(m.fuel_kg).toLocaleString("en-IN",{maximumFractionDigits:0})} kg</td><td>{Number(m.production_output).toLocaleString("en-IN",{maximumFractionDigits:0})}</td><td>{m.sec_kwh_per_unit??"—"}</td></tr>)}</tbody></table></div></section>:null}
- {tab==="Recommendations"?<section className="panel alerts-panel"><div className="eyebrow">MATCHMAKER / EVIDENCE-LINKED ENGINEERING ACTIONS</div><h3>Prioritised efficiency opportunities</h3><p className="section-copy">Every action is linked to a detected signal. Estimates are screening opportunities, not guaranteed savings.</p><button className="primary" onClick={loadRecommendations}>Refresh recommendations <RefreshCw size={15}/></button>{recommendationItems.length?recommendationItems.map((item:any)=><article className="hypothesis" key={item.id}><div className="alert-title"><b>{item.machine} · {item.signal}</b><span>{item.priority} priority</span></div><p>{item.action}</p><small>{item.evidence}</small><div className="recommendation"><Leaf size={14}/> Estimated opportunity: {Number(item.estimated_opportunity_kwh||0).toLocaleString("en-IN")} kWh</div><small>{item.qualification}</small></article>):<p>No recommendation feed loaded yet. Select refresh recommendations.</p>}</section>:null}
- {tab==="Verification"?<section className="panel simulator detective"><div className="eyebrow">VERIFIER / BASELINE-ADJUSTED OBSERVATION</div><h3>Compare performance before and after an intervention</h3><p>Capture a baseline, load a later dataset, then compare. The result is an observed change, not proof that an intervention caused the change. Baselines are held in memory and reset when the backend restarts.</p><button className="primary" onClick={saveBaseline} disabled={verifying}>Capture current baseline <ShieldCheck size={15}/></button>{baseline&&<div className="method-note"><CheckCircle2 size={16}/> Baseline saved: {baseline.label} · {baseline.rows.toLocaleString("en-IN")} readings</div>}<button className="primary" onClick={compareBaseline} disabled={!baseline||verifying}>Compare active dataset <BarChart3 size={15}/></button>{verification&&<div className="investigation-result"><div className="method-note"><ShieldCheck size={16}/> Comparison status: {verification.status}. {verification.interpretation}</div><div className="table-wrap"><table><thead><tr><th>METRIC</th><th>BASELINE</th><th>CURRENT</th><th>REDUCTION</th></tr></thead><tbody>{Object.entries(verification.metrics).map(([key,value]:any)=><tr key={key}><td><b>{key.replaceAll("_"," ")}</b></td><td>{value.baseline??"—"}</td><td>{value.current??"—"}</td><td>{value.reduction_percent===null?"—":value.reduction_percent+"%"}</td></tr>)}</tbody></table></div></div>}</section>:null}
- {tab==="AI Detective"?<section className="panel simulator detective"><div className="eyebrow">INVESTIGATOR / EXPLAINABLE ROOT-CAUSE LEADS</div><h3>Investigate a machine signal</h3><p>PRAVAHA examines current readings and returns evidence-backed hypotheses and engineering checks. It does not diagnose faults or control equipment.</p><label className="range-row"><span>Machine</span><select value={selectedMachine} onChange={e=>setSelectedMachine(e.target.value)}>{data.machine_summary.map((m:any)=><option key={m.machine} value={m.machine}>{m.machine}</option>)}</select></label><button className="primary" onClick={runInvestigation} disabled={investigating}>{investigating?"Investigating…":"Run AI Detective"} <BrainCircuit size={16}/></button>{investigation&&<div className="investigation-result"><div className="method-note"><ShieldCheck size={16}/>{investigation.summary}</div>{investigation.hypotheses.length?investigation.hypotheses.map((h:any,i:number)=><article className="hypothesis" key={i}><div className="alert-title"><b>{h.cause}</b><span>{h.confidence} confidence</span></div><p>{h.why}</p><ul>{h.checks.map((check:string)=><li key={check}>{check}</li>)}</ul></article>):<p>No configured screening rule found a strong lead. Review the data coverage and site baseline.</p>}</div>}</section>:null}
- {tab==="What-if lab"?<section className="panel simulator"><div className="eyebrow">SIMULATOR / COUNTERFACTUAL FACTORY LAB</div><h3>Explore a resource-reduction scenario</h3><p>Adjust assumptions to estimate the possible impact. These are scenario estimates, not measured or verified savings.</p>{(["electricity","water","fuel"] as const).map(key=><label className="range-row"><span>{key[0].toUpperCase()+key.slice(1)} reduction</span><b>{scenario[key]}%</b><input type="range" min="0" max="50" value={scenario[key]} onChange={e=>setScenario({...scenario,[key]:Number(e.target.value)})}/></label>)}<button className="primary" onClick={runSimulation}>Run scenario <ArrowUpRight size={16}/></button>{simulation&&<div className="simulation-result"><div><small>POTENTIAL ELECTRICITY REDUCTION</small><b>{simulation.electricity_saved_kwh.toLocaleString("en-IN")} kWh</b></div><div><small>WATER REDUCTION</small><b>{simulation.water_saved_liters.toLocaleString("en-IN")} L</b></div><div><small>FUEL REDUCTION</small><b>{simulation.fuel_saved_kg.toLocaleString("en-IN")} kg</b></div><div><small>ILLUSTRATIVE COST AVOIDANCE</small><b>{money(simulation.electricity_cost_avoided_inr)}</b></div><p>{simulation.assumption}</p></div>}</section>:null}
- <footer><span>PRAVAHA NEXUS · INDUSTRIAL RESOURCE INTELLIGENCE</span><span><ShieldCheck size={14}/> HUMAN-IN-THE-LOOP DECISION SUPPORT</span></footer></>}
- </main></motion.div>;
-}
-function Kpi({icon:Icon,label,value,unit,foot}:any){return <motion.div className="kpi panel" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -5, transition: { duration: 0.2 } }}><div className="kpi-top"><span>{label}</span><div className="kpi-icon"><Icon size={18}/></div></div><div className="kpi-value">{value}<small>{unit}</small></div><div className="kpi-foot"><ArrowDownRight size={14}/>{foot}</div></motion.div> }
+  const [data, setData] = useState<Data | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [tab, setTab] = useState<Tab>("Overview");
+  const [mobileMenu, setMobileMenu] = useState(false);
 
+  const [scenario, setScenario] = useState({
+    electricity: 10,
+    water: 8,
+    fuel: 5
+  });
+
+  const [simulation, setSimulation] = useState<any>(null);
+  const [selectedMachine, setSelectedMachine] = useState("Compressor 01");
+  const [investigation, setInvestigation] = useState<any>(null);
+  const [investigating, setInvestigating] = useState(false);
+  const [recommendationItems, setRecommendationItems] = useState<any[]>([]);
+  const [baseline, setBaseline] = useState<any>(null);
+  const [verification, setVerification] = useState<any>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const refresh = async () => {
+    setBusy(true);
+    setError("");
+
+    try {
+      const r = await api.get("/api/analytics/overview");
+      setData(r.data);
+    } catch {
+      setError(
+        "The analytics service is not responding. Check that the backend is running, then retry."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadDemo = async () => {
+    setBusy(true);
+    setError("");
+
+    try {
+      const r = await api.post("/api/demo/load");
+      setNotice(r.data.message || "Demo dataset loaded.");
+      await refresh();
+    } catch {
+      setError("Could not load the demo dataset. Check the backend connection.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  const loadRecommendations = async () => {
+    try {
+      const r = await api.get("/api/recommendations");
+      setRecommendationItems(r.data.items || []);
+    } catch {
+      setError("Could not load recommendations.");
+    }
+  };
+
+  const saveBaseline = async () => {
+    setVerifying(true);
+    setError("");
+
+    try {
+      const r = await api.post(
+        "/api/verification/baselines",
+        null,
+        { params: { label: "Dashboard baseline" } }
+      );
+
+      setBaseline(r.data);
+      setVerification(null);
+      setNotice("Baseline captured for this backend session.");
+    } catch {
+      setError("Could not capture a baseline.");
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const compareBaseline = async () => {
+    if (!baseline) return;
+
+    setVerifying(true);
+    setError("");
+
+    try {
+      const r = await api.post(
+        "/api/verification/compare/" + baseline.id
+      );
+
+      setVerification(r.data);
+    } catch {
+      setError("Could not compare the active dataset with this baseline.");
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const runInvestigation = async () => {
+    setInvestigating(true);
+    setError("");
+
+    try {
+      const r = await api.get(
+        "/api/intelligence/investigate",
+        { params: { machine: selectedMachine } }
+      );
+
+      setInvestigation(r.data);
+    } catch {
+      setError(
+        "Investigation could not be completed. Check the active dataset and backend."
+      );
+    } finally {
+      setInvestigating(false);
+    }
+  };
+
+  const runSimulation = async () => {
+    setError("");
+
+    try {
+      const r = await api.post(
+        "/api/simulate",
+        null,
+        {
+          params: {
+            electricity_reduction_percent: scenario.electricity,
+            water_reduction_percent: scenario.water,
+            fuel_reduction_percent: scenario.fuel
+          }
+        }
+      );
+
+      setSimulation(r.data);
+    } catch {
+      setError("The scenario could not be calculated.");
+    }
+  };
+
+  const upload = async (file?: File) => {
+    if (!file) return;
+
+    const form = new FormData();
+    form.append("file", file);
+
+    try {
+      const r = await api.post("/api/data/upload", form);
+      setNotice(`Accepted ${r.data.rows} readings from the uploaded file.`);
+      await refresh();
+    } catch (e: any) {
+      setError(
+        e?.response?.data?.detail?.errors?.join(" ") ||
+        "Upload failed. Check the required columns and file format."
+      );
+    }
+  };
+
+  const k = data?.kpis;
+
+  const filteredMachines = useMemo(
+    () =>
+      (data?.machine_summary || []).filter((m: any) =>
+        `${m.machine} ${m.department}`
+          .toLowerCase()
+          .includes(query.toLowerCase())
+      ),
+    [data, query]
+  );
+
+  const current = nav.find(n => n.label === tab)!;
+
+  return (
+    <div className="nx-shell">
+      <AnimatePresence>
+        {mobileMenu && (
+          <motion.button
+            className="nx-scrim"
+            aria-label="Close navigation"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setMobileMenu(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <aside className={`nx-sidebar ${mobileMenu ? "is-open" : ""}`}>
+        <div className="nx-brand">
+          <span className="nx-brand-symbol">
+            <Activity size={21} strokeWidth={2.4} />
+          </span>
+
+          <span>
+            <b>PRAVAHA<span> / NEXUS</span></b>
+            <small>INDUSTRIAL INTELLIGENCE</small>
+          </span>
+
+          <button
+            className="nx-mobile-close"
+            onClick={() => setMobileMenu(false)}
+            aria-label="Close menu"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="nx-workspace">
+          <span className="nx-workspace-icon">
+            <Factory size={16} />
+          </span>
+
+          <span>
+            <b>Plant workspace</b>
+            <small>PS10 · Q010</small>
+          </span>
+
+          <ChevronDown size={15} />
+        </div>
+
+        <div className="nx-nav-label">COMMAND CENTRE</div>
+
+        <nav className="nx-nav">
+          {nav.map(item => {
+            const Icon = item.icon;
+
+            return (
+              <button
+                key={item.label}
+                className={`nx-nav-item ${
+                  tab === item.label ? "active" : ""
+                }`}
+                onClick={() => {
+                  setTab(item.label);
+                  setMobileMenu(false);
+                }}
+              >
+                <Icon size={18} />
+                <span>{item.label}</span>
+                {tab === item.label && (
+                  <span className="nx-nav-active-dot" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="nx-sidebar-bottom">
+          <div className="nx-support-card">
+            <span className="nx-support-icon">
+              <CircleHelp size={17} />
+            </span>
+
+            <b>Need a hand?</b>
+            <p>
+              Explore the intelligence workspace and its evidence.
+            </p>
+
+            <span className="nx-support-link">
+              Workspace guide <ArrowUpRight size={13} />
+            </span>
+          </div>
+
+          <div className="nx-connection">
+            <span className="nx-pulse-dot" />
+
+            <span>
+              <b>System connected</b>
+              <small>{data?.source || "Waiting for data source"}</small>
+            </span>
+
+            <span className="nx-connection-menu">•••</span>
+          </div>
+        </div>
+      </aside>
+
+      <main className="nx-main">
+        <header className="nx-topbar">
+          <div className="nx-top-left">
+            <button
+              className="nx-menu-toggle"
+              onClick={() => setMobileMenu(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={20} />
+            </button>
+
+            <div className="nx-breadcrumb">
+              Workspace <span>/</span> <b>{tab}</b>
+            </div>
+          </div>
+
+          <div className="nx-top-actions">
+            <div className="nx-live-status">
+              <span className="nx-pulse-dot" />
+              LIVE MONITORING
+            </div>
+
+            <button
+              className={`nx-icon-button ${busy ? "spinning" : ""}`}
+              onClick={() => void refresh()}
+              title="Refresh data"
+            >
+              <RefreshCw size={17} />
+            </button>
+
+            <label className="nx-import-button">
+              <FileUp size={16} />
+              <span>Import data</span>
+
+              <input
+                type="file"
+                accept=".csv,.xlsx"
+                hidden
+                onChange={e => {
+                  void upload(e.target.files?.[0]);
+                  e.currentTarget.value = "";
+                }}
+              />
+            </label>
+
+            <div className="nx-avatar" title="Workspace user">
+              PN
+            </div>
+          </div>
+        </header>
+
+        <div className="nx-content">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={tab}
+              className="nx-page"
+              initial={{
+                opacity: 0,
+                y: 12,
+                filter: "blur(4px)"
+              }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                filter: "blur(0px)"
+              }}
+              exit={{
+                opacity: 0,
+                y: -8,
+                filter: "blur(3px)"
+              }}
+              transition={{
+                duration: 0.28,
+                ease: [0.22, 1, 0.36, 1]
+              }}
+            >
+              <div className="nx-page-heading">
+                <div>
+                  <div className="nx-kicker">
+                    <span className="nx-kicker-line" />
+                    {current.hint}
+                  </div>
+
+                  <h1>
+                    {tab === "Overview" ? (
+                      <>
+                        Good to see you.{" "}
+                        <span>Here’s your plant pulse.</span>
+                      </>
+                    ) : (
+                      tab
+                    )}
+                  </h1>
+
+                  <p>
+                    {tab === "Overview"
+                      ? "A clear view of resource performance, emerging signals and opportunities."
+                      : current.hint + " across your industrial operations."}
+                  </p>
+                </div>
+
+                <div className="nx-heading-meta">
+                  <span className="nx-date-chip">
+                    <Clock3 size={14} />
+                    Operational view
+                  </span>
+
+                  <span className="nx-data-chip">
+                    <span className="nx-pulse-dot" />
+                    {data?.source || "Connecting"}
+                  </span>
+                </div>
+              </div>
+
+              {error && (
+                <div className="nx-notice nx-error">
+                  <AlertTriangle size={17} />
+                  <span>{error}</span>
+                  <button onClick={() => setError("")}>Dismiss</button>
+                </div>
+              )}
+
+              {notice && (
+                <div className="nx-notice nx-success">
+                  <CheckCircle2 size={17} />
+                  <span>{notice}</span>
+                  <button onClick={() => setNotice("")}>Dismiss</button>
+                </div>
+              )}
+
+              {!data ? (
+                <section className="nx-connect-card">
+                  <div className="nx-connect-visual">
+                    <div className="nx-connect-ring ring-one" />
+                    <div className="nx-connect-ring ring-two" />
+                    <span>
+                      <Factory size={42} />
+                    </span>
+                  </div>
+
+                  <div className="nx-kicker">
+                    YOUR INTELLIGENCE WORKSPACE
+                  </div>
+
+                  <h2>Bring your plant data into focus.</h2>
+
+                  <p>
+                    Load the labelled synthetic factory dataset to explore
+                    resource flows, anomaly detection and evidence-led
+                    recommendations.
+                  </p>
+
+                  <button
+                    className="nx-primary"
+                    onClick={() => void loadDemo()}
+                    disabled={busy}
+                  >
+                    {busy ? "Connecting…" : "Load 30-day demo data"}
+                    <ArrowRight size={16} />
+                  </button>
+
+                  <small>Demo data only · No equipment control</small>
+                </section>
+              ) : (
+                <>
+                  {tab === "Overview" && (
+                    <>
+                      <section className="nx-hero-card">
+                        <div className="nx-hero-copy">
+                          <div className="nx-hero-overline">
+                            <span className="nx-hero-spark">
+                              <Sparkles size={13} />
+                            </span>
+
+                            THE PLANT, IN PERSPECTIVE
+                            <span className="nx-hero-divider" />
+                            INTELLIGENCE BRIEF
+                          </div>
+
+                          <h2>
+                            See the waste.
+                            <br />
+                            <em>Find the opportunity.</em>
+                          </h2>
+
+                          <p>
+                            One connected view of electricity, water, fuel
+                            and process efficiency — built to turn operational
+                            signals into informed action.
+                          </p>
+
+                          <div className="nx-hero-actions">
+                            <button
+                              className="nx-hero-button"
+                              onClick={() => setTab("Signals")}
+                            >
+                              Explore live signals
+                              <ArrowRight size={15} />
+                            </button>
+
+                            <span>
+                              <ShieldCheck size={15} />
+                              Evidence-led · Engineer controlled
+                            </span>
+                          </div>
+                        </div>
+
+                        <div
+                          className="nx-hero-graphic"
+                          aria-hidden="true"
+                        >
+                          <div className="nx-orbit orbit-a" />
+                          <div className="nx-orbit orbit-b" />
+                          <div className="nx-orbit orbit-c" />
+
+                          <div className="nx-core">
+                            <Waves size={34} />
+                            <span>NX</span>
+                          </div>
+
+                          <div className="nx-orbit-label label-a">
+                            <Zap size={13} /> ENERGY
+                          </div>
+
+                          <div className="nx-orbit-label label-b">
+                            <Waves size={13} /> WATER
+                          </div>
+
+                          <div className="nx-orbit-label label-c">
+                            <Flame size={13} /> FUEL
+                          </div>
+
+                          <div className="nx-graphic-glow" />
+                        </div>
+
+                        <div className="nx-hero-footer">
+                          <span>
+                            RESOURCE INTELLIGENCE <b>01 / 04</b>
+                          </span>
+
+                          <span>
+                            COLLECT <i /> DETECT <i /> INVESTIGATE <i /> VERIFY
+                          </span>
+                        </div>
+                      </section>
+
+                      <section className="nx-section-head">
+                        <div>
+                          <div className="nx-kicker">
+                            PERFORMANCE SNAPSHOT
+                          </div>
+                          <h2>Resource overview</h2>
+                        </div>
+
+                        <span className="nx-updated">
+                          <span className="nx-pulse-dot" />
+                          Latest available dataset
+                        </span>
+                      </section>
+
+                      <section className="nx-kpi-grid">
+                        <Kpi
+                          icon={Zap}
+                          label="Electricity consumed"
+                          value={number(k!.electricity_kwh)}
+                          unit="kWh"
+                          foot={
+                            money(k!.estimated_electricity_cost_inr) +
+                            " estimated cost"
+                          }
+                          accent="amber"
+                          index={0}
+                        />
+
+                        <Kpi
+                          icon={Waves}
+                          label="Water consumed"
+                          value={number(k!.water_liters)}
+                          unit="litres"
+                          foot="Across monitored processes"
+                          accent="blue"
+                          index={1}
+                        />
+
+                        <Kpi
+                          icon={Flame}
+                          label="Fuel consumed"
+                          value={number(k!.fuel_kg)}
+                          unit="kg"
+                          foot="Thermal process demand"
+                          accent="orange"
+                          index={2}
+                        />
+
+                        <Kpi
+                          icon={Gauge}
+                          label="Specific energy"
+                          value={k!.sec_kwh_per_unit?.toFixed(2) ?? "N/A"}
+                          unit="kWh / unit"
+                          foot={number(k!.production_units) + " units produced"}
+                          accent="violet"
+                          index={3}
+                        />
+                      </section>
+
+                      <OverviewCharts data={data} k={k!} />
+
+                      <section className="nx-bottom-grid">
+                        <Signals
+                          data={data}
+                          compact
+                          onViewAll={() => setTab("Signals")}
+                        />
+
+                        <div className="nx-panel nx-economics">
+                          <div className="nx-panel-head">
+                            <div>
+                              <div className="nx-kicker">
+                                PLANT INTELLIGENCE
+                              </div>
+                              <h3>At a glance</h3>
+                            </div>
+
+                            <span className="nx-panel-icon">
+                              <BarChart3 size={17} />
+                            </span>
+                          </div>
+
+                          <div className="nx-economy-total">
+                            <small>ESTIMATED ELECTRICITY COST</small>
+                            <b>{money(k!.estimated_electricity_cost_inr)}</b>
+                            <span>
+                              <TrendingDown size={13} />
+                              Illustrative tariff model
+                            </span>
+                          </div>
+
+                          <div className="nx-economy-list">
+                            <div>
+                              <span>Readings analysed</span>
+                              <b>{number(data.rows)}</b>
+                            </div>
+
+                            <div>
+                              <span>Machines monitored</span>
+                              <b>{data.machine_summary.length}</b>
+                            </div>
+
+                            <div>
+                              <span>Open signals</span>
+                              <b className="nx-highlight-number">
+                                {data.alerts.length}
+                              </b>
+                            </div>
+                          </div>
+
+                          <div className="nx-footnote">
+                            <ShieldCheck size={15} />
+                            Cost uses an illustrative tariff of ₹8/kWh.
+                            Update to your site's tariff before business use.
+                          </div>
+                        </div>
+                      </section>
+                    </>
+                  )}
+
+                  {tab === "Resources" && (
+                    <>
+                      <OverviewCharts data={data} k={k!} />
+
+                      <section className="nx-panel nx-table-panel">
+                        <div className="nx-panel-head">
+                          <div>
+                            <div className="nx-kicker">
+                              ASSET PERFORMANCE
+                            </div>
+                            <h3>Machine and process breakdown</h3>
+                            <p>
+                              Compare resource intensity across monitored assets.
+                            </p>
+                          </div>
+
+                          <span className="nx-record-count">
+                            {filteredMachines.length} ASSETS
+                          </span>
+                        </div>
+
+                        <div className="nx-table-tools">
+                          <div className="nx-search">
+                            <Search size={15} />
+                            <input
+                              placeholder="Search machine or department"
+                              value={query}
+                              onChange={e => setQuery(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        <MachineTable machines={filteredMachines} />
+                      </section>
+                    </>
+                  )}
+
+                  {tab === "Signals" && (
+                    <Signals data={data} compact={false} />
+                  )}
+
+                  {tab === "AI Detective" && (
+                    <section className="nx-panel nx-workbench">
+                      <div className="nx-workbench-intro">
+                        <div className="nx-feature-icon detective">
+                          <BrainCircuit size={22} />
+                        </div>
+
+                        <div>
+                          <div className="nx-kicker">
+                            EXPLAINABLE ROOT-CAUSE LEADS
+                          </div>
+
+                          <h2>Investigate a machine signal.</h2>
+
+                          <p>
+                            Examine current readings and review evidence-backed
+                            hypotheses and engineering checks. This tool does
+                            not diagnose faults or control equipment.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="nx-control-row">
+                        <label>
+                          SELECT MACHINE
+
+                          <select
+                            value={selectedMachine}
+                            onChange={e => setSelectedMachine(e.target.value)}
+                          >
+                            {data.machine_summary.map((m: any) => (
+                              <option key={m.machine} value={m.machine}>
+                                {m.machine}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <button
+                          className="nx-primary"
+                          onClick={() => void runInvestigation()}
+                          disabled={investigating}
+                        >
+                          {investigating
+                            ? "Investigating…"
+                            : "Run investigation"}
+                          <BrainCircuit size={16} />
+                        </button>
+                      </div>
+
+                      {investigation && (
+                        <div className="nx-result-block">
+                          <div className="nx-result-summary">
+                            <ShieldCheck size={17} />
+                            {investigation.summary}
+                          </div>
+
+                          {investigation.hypotheses?.length ? (
+                            investigation.hypotheses.map(
+                              (h: any, i: number) => (
+                                <article
+                                  className="nx-hypothesis"
+                                  key={i}
+                                >
+                                  <div className="nx-hypothesis-head">
+                                    <b>{h.cause}</b>
+                                    <span>{h.confidence} confidence</span>
+                                  </div>
+
+                                  <p>{h.why}</p>
+
+                                  <ul>
+                                    {h.checks.map((c: string) => (
+                                      <li key={c}>{c}</li>
+                                    ))}
+                                  </ul>
+                                </article>
+                              )
+                            )
+                          ) : (
+                            <p className="nx-empty-copy">
+                              No configured screening rule found a strong lead.
+                              Review data coverage and the site baseline.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {tab === "Recommendations" && (
+                    <section className="nx-panel nx-workbench">
+                      <div className="nx-workbench-intro">
+                        <div className="nx-feature-icon actions">
+                          <Leaf size={22} />
+                        </div>
+
+                        <div>
+                          <div className="nx-kicker">
+                            EVIDENCE-LINKED ENGINEERING ACTIONS
+                          </div>
+
+                          <h2>Prioritised efficiency opportunities.</h2>
+
+                          <p>
+                            Every action is linked to a detected signal.
+                            Estimates are screening opportunities, not
+                            guaranteed savings.
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        className="nx-primary"
+                        onClick={() => void loadRecommendations()}
+                      >
+                        Refresh recommendations
+                        <RefreshCw size={15} />
+                      </button>
+
+                      {recommendationItems.length ? (
+                        <div className="nx-recommendation-list">
+                          {recommendationItems.map((item: any) => (
+                            <article
+                              className="nx-recommendation"
+                              key={item.id}
+                            >
+                              <div className="nx-recommendation-icon">
+                                <Leaf size={18} />
+                              </div>
+
+                              <div className="nx-recommendation-body">
+                                <div className="nx-hypothesis-head">
+                                  <b>
+                                    {item.machine} · {item.signal}
+                                  </b>
+                                  <span>{item.priority} priority</span>
+                                </div>
+
+                                <p>{item.action}</p>
+                                <small>{item.evidence}</small>
+
+                                <div className="nx-opportunity">
+                                  Estimated opportunity
+                                  <b>
+                                    {number(
+                                      item.estimated_opportunity_kwh || 0
+                                    )}{" "}
+                                    kWh
+                                  </b>
+                                </div>
+
+                                <small>{item.qualification}</small>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="nx-empty-state">
+                          <Leaf size={25} />
+                          <b>Your action list is ready to generate.</b>
+                          <span>
+                            Refresh recommendations to load evidence-linked
+                            opportunities from the backend.
+                          </span>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {tab === "Verification" && (
+                    <section className="nx-panel nx-workbench">
+                      <div className="nx-workbench-intro">
+                        <div className="nx-feature-icon verify">
+                          <ShieldCheck size={22} />
+                        </div>
+
+                        <div>
+                          <div className="nx-kicker">
+                            BASELINE-ADJUSTED OBSERVATION
+                          </div>
+
+                          <h2>Prove what changed.</h2>
+
+                          <p>
+                            Capture a baseline, load a later dataset, then
+                            compare. Results show observed changes, not proof
+                            that an intervention caused them. Baselines are
+                            held in memory and reset when the backend restarts.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="nx-verification-actions">
+                        <button
+                          className="nx-primary"
+                          onClick={() => void saveBaseline()}
+                          disabled={verifying}
+                        >
+                          Capture current baseline
+                          <ShieldCheck size={15} />
+                        </button>
+
+                        <button
+                          className="nx-secondary"
+                          onClick={() => void compareBaseline()}
+                          disabled={!baseline || verifying}
+                        >
+                          Compare active dataset
+                          <BarChart3 size={15} />
+                        </button>
+                      </div>
+
+                      {baseline && (
+                        <div className="nx-result-summary">
+                          <CheckCircle2 size={17} />
+                          Baseline saved: {baseline.label} ·{" "}
+                          {number(baseline.rows)} readings
+                        </div>
+                      )}
+
+                      {verification && (
+                        <div className="nx-result-block">
+                          <div className="nx-result-summary">
+                            <ShieldCheck size={17} />
+                            Comparison status: {verification.status}.{" "}
+                            {verification.interpretation}
+                          </div>
+
+                          <div className="nx-table-wrap">
+                            <table className="nx-table">
+                              <thead>
+                                <tr>
+                                  <th>METRIC</th>
+                                  <th>BASELINE</th>
+                                  <th>CURRENT</th>
+                                  <th>REDUCTION</th>
+                                </tr>
+                              </thead>
+
+                              <tbody>
+                                {Object.entries(
+                                  verification.metrics
+                                ).map(([key, value]: any) => (
+                                  <tr key={key}>
+                                    <td>
+                                      <b>{key.replaceAll("_", " ")}</b>
+                                    </td>
+
+                                    <td>{value.baseline ?? "—"}</td>
+                                    <td>{value.current ?? "—"}</td>
+
+                                    <td>
+                                      {value.reduction_percent === null
+                                        ? "—"
+                                        : value.reduction_percent + "%"}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {tab === "What-if Lab" && (
+                    <section className="nx-panel nx-workbench">
+                      <div className="nx-workbench-intro">
+                        <div className="nx-feature-icon scenario">
+                          <Settings2 size={22} />
+                        </div>
+
+                        <div>
+                          <div className="nx-kicker">
+                            COUNTERFACTUAL FACTORY LAB
+                          </div>
+
+                          <h2>What could a better day look like?</h2>
+
+                          <p>
+                            Adjust resource-reduction assumptions to estimate
+                            potential impact. These are scenario estimates,
+                            not measured or verified savings.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="nx-scenario-grid">
+                        {(
+                          ["electricity", "water", "fuel"] as const
+                        ).map(key => (
+                          <label className="nx-range-card" key={key}>
+                            <span>
+                              {key === "electricity" ? (
+                                <Zap size={17} />
+                              ) : key === "water" ? (
+                                <Waves size={17} />
+                              ) : (
+                                <Flame size={17} />
+                              )}
+
+                              {key[0].toUpperCase() + key.slice(1)} reduction
+                            </span>
+
+                            <b>
+                              {scenario[key]}
+                              <small>%</small>
+                            </b>
+
+                            <input
+                              type="range"
+                              min="0"
+                              max="50"
+                              value={scenario[key]}
+                              onChange={e =>
+                                setScenario({
+                                  ...scenario,
+                                  [key]: Number(e.target.value)
+                                })
+                              }
+                            />
+
+                            <div className="nx-range-scale">
+                              <small>0%</small>
+                              <small>50%</small>
+                            </div>
+                          </label>
+                        ))}
+                      </div>
+
+                      <button
+                        className="nx-primary"
+                        onClick={() => void runSimulation()}
+                      >
+                        Calculate scenario
+                        <ArrowUpRight size={16} />
+                      </button>
+
+                      {simulation && (
+                        <div className="nx-simulation-results">
+                          <div>
+                            <small>ELECTRICITY REDUCTION</small>
+                            <b>
+                              {number(simulation.electricity_saved_kwh)} kWh
+                            </b>
+                          </div>
+
+                          <div>
+                            <small>WATER REDUCTION</small>
+                            <b>
+                              {number(simulation.water_saved_liters)} L
+                            </b>
+                          </div>
+
+                          <div>
+                            <small>FUEL REDUCTION</small>
+                            <b>
+                              {number(simulation.fuel_saved_kg)} kg
+                            </b>
+                          </div>
+
+                          <div>
+                            <small>ILLUSTRATIVE COST AVOIDANCE</small>
+                            <b>
+                              {money(simulation.electricity_cost_avoided_inr)}
+                            </b>
+                          </div>
+
+                          <p>{simulation.assumption}</p>
+                        </div>
+                      )}
+                    </section>
+                  )}
+                </>
+              )}
+
+              <footer className="nx-footer">
+                <span>
+                  PRAVAHA NEXUS <i>·</i> INDUSTRIAL RESOURCE INTELLIGENCE
+                </span>
+
+                <span>
+                  <ShieldCheck size={14} />
+                  HUMAN-IN-THE-LOOP DECISION SUPPORT
+                </span>
+              </footer>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Kpi({
+  icon: Icon,
+  label,
+  value,
+  unit,
+  foot,
+  accent,
+  index
+}: any) {
+  return (
+    <motion.article
+      className={`nx-kpi nx-${accent}`}
+      initial={{ opacity: 0, y: 18 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.07, duration: 0.45 }}
+      whileHover={{ y: -5, transition: { duration: 0.2 } }}
+    >
+      <div className="nx-kpi-top">
+        <span>{label}</span>
+        <span className="nx-kpi-icon">
+          <Icon size={18} />
+        </span>
+      </div>
+
+      <div className="nx-kpi-value">
+        {value}
+        <small>{unit}</small>
+      </div>
+
+      <div className="nx-kpi-foot">
+        <ArrowDownRight size={14} />
+        {foot}
+      </div>
+
+      <div className="nx-kpi-decoration" />
+    </motion.article>
+  );
+}
+
+function OverviewCharts({
+  data,
+  k
+}: {
+  data: Data;
+  k: Data["kpis"];
+}) {
+  return (
+    <section className="nx-chart-grid">
+      <div className="nx-panel nx-chart-panel">
+        <div className="nx-panel-head">
+          <div>
+            <div className="nx-kicker">CONSUMPTION TREND</div>
+            <h3>Electricity profile</h3>
+            <p>
+              Hourly resource demand across the latest 72-hour window.
+            </p>
+          </div>
+
+          <span className="nx-chart-period">
+            LAST 72 HOURS <span />
+          </span>
+        </div>
+
+        <div className="nx-chart">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={data.hourly}>
+              <defs>
+                <linearGradient
+                  id="nxEnergyFill"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor="#11a88a"
+                    stopOpacity={0.25}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="#11a88a"
+                    stopOpacity={0}
+                  />
+                </linearGradient>
+              </defs>
+
+              <CartesianGrid
+                stroke="#e8eeeb"
+                strokeDasharray="3 5"
+                vertical={false}
+              />
+
+              <XAxis
+                dataKey="hour"
+                tick={{ fill: "#87958e", fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+                interval={11}
+              />
+
+              <YAxis
+                tick={{ fill: "#87958e", fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+                width={38}
+              />
+
+              <Tooltip
+                contentStyle={{
+                  background: "#fff",
+                  border: "1px solid #e4ebe6",
+                  borderRadius: 12,
+                  boxShadow: "0 12px 30px #172d2415",
+                  fontSize: 12
+                }}
+              />
+
+              <Area
+                type="monotone"
+                dataKey="electricity_kwh"
+                stroke="#0a9879"
+                strokeWidth={2.5}
+                fill="url(#nxEnergyFill)"
+                activeDot={{
+                  r: 5,
+                  strokeWidth: 0,
+                  fill: "#0a9879"
+                }}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      <div className="nx-panel nx-chart-side">
+        <div className="nx-panel-head">
+          <div>
+            <div className="nx-kicker">OUTPUT EFFICIENCY</div>
+            <h3>Production context</h3>
+          </div>
+
+          <span className="nx-panel-icon">
+            <Factory size={17} />
+          </span>
+        </div>
+
+        <div className="nx-production-value">
+          <b>{number(k.production_units)}</b>
+          <small>UNITS PRODUCED</small>
+        </div>
+
+        <div className="nx-production-meter">
+          <span
+            style={{
+              width: `${Math.min(
+                100,
+                Math.max(
+                  4,
+                  (k.production_units /
+                    Math.max(1, k.production_units + 1000)) *
+                    100
+                )
+              )}%`
+            }}
+          />
+        </div>
+
+        <div className="nx-production-foot">
+          <span>Specific energy</span>
+
+          <b>
+            {k.sec_kwh_per_unit?.toFixed(2) ?? "N/A"}{" "}
+            <small>kWh / unit</small>
+          </b>
+        </div>
+
+        <div className="nx-chart-side-note">
+          <Zap size={15} />
+          Track intensity alongside production volume to understand
+          efficiency shifts.
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Signals({
+  data,
+  compact,
+  onViewAll
+}: {
+  data: Data;
+  compact: boolean;
+  onViewAll?: () => void;
+}) {
+  const items = compact ? data.alerts.slice(0, 4) : data.alerts;
+
+  return (
+    <section className="nx-panel nx-signals-panel">
+      <div className="nx-panel-head">
+        <div>
+          <div className="nx-kicker">
+            WATCHER / EVIDENCE-LED DETECTION
+          </div>
+
+          <h3>
+            {compact
+              ? "Signals to look at"
+              : "Signals requiring investigation"}
+          </h3>
+
+          <p>
+            {compact
+              ? "A short list of the latest detected patterns."
+              : "Review detected patterns and their supporting evidence."}
+          </p>
+        </div>
+
+        <span className="nx-signal-count">
+          {data.alerts.length} <small>OPEN</small>
+        </span>
+      </div>
+
+      {items.length ? (
+        <div className="nx-signal-list">
+          {items.map(a => (
+            <article className="nx-signal-row" key={a.id}>
+              <span
+                className={`nx-severity-icon ${a.severity?.toLowerCase()}`}
+              >
+                <AlertTriangle size={16} />
+              </span>
+
+              <div className="nx-signal-copy">
+                <div className="nx-signal-title">
+                  <b>{a.category}</b>
+                  <span>{a.machine}</span>
+                </div>
+
+                <p>{a.message}</p>
+                <small>{a.evidence}</small>
+
+                <div className="nx-signal-action">
+                  <Leaf size={13} />
+                  {a.recommendation}
+                </div>
+              </div>
+
+              <span
+                className={`nx-severity-tag ${a.severity?.toLowerCase()}`}
+              >
+                {a.severity}
+              </span>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="nx-no-signals">
+          <CheckCircle2 size={20} />
+          <b>No signals detected</b>
+          <span>The current dataset has no open signals.</span>
+        </div>
+      )}
+
+      {compact && onViewAll && (
+        <button className="nx-text-button" onClick={onViewAll}>
+          View all signals <ArrowRight size={14} />
+        </button>
+      )}
+    </section>
+  );
+}
+
+function MachineTable({ machines }: { machines: any[] }) {
+  return (
+    <div className="nx-table-wrap">
+      <table className="nx-table">
+        <thead>
+          <tr>
+            <th>MACHINE / PROCESS</th>
+            <th>ELECTRICITY</th>
+            <th>WATER</th>
+            <th>FUEL</th>
+            <th>OUTPUT</th>
+            <th>SEC</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {machines.map((m: any) => (
+            <tr key={m.machine}>
+              <td>
+                <b>{m.machine}</b>
+                <small>{m.department}</small>
+              </td>
+
+              <td>
+                {number(m.electricity_kwh)} <small>kWh</small>
+              </td>
+
+              <td>
+                {number(m.water_liters)} <small>L</small>
+              </td>
+
+              <td>
+                {number(m.fuel_kg)} <small>kg</small>
+              </td>
+
+              <td>{number(m.production_output)}</td>
+              <td>{m.sec_kwh_per_unit ?? "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {machines.length === 0 && (
+        <div className="nx-empty-copy">
+          No machines match that search.
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function App() {
- const [light,setLight] = useState(false);
- const [authReady,setAuthReady] = useState(false);
- const [entered,setEntered] = useState(false);
- useEffect(() => {
-  const fragment = new URLSearchParams(window.location.hash.slice(1));
-  const oauthToken = fragment.get("oauth_token");
-  if (oauthToken) {
-   sessionStorage.setItem("pravaha_access_token", oauthToken);
-   window.history.replaceState({}, "", window.location.pathname + window.location.search);
+  const [light, setLight] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
+  const [entered, setEntered] = useState(false);
+
+  useEffect(() => {
+    const fragment = new URLSearchParams(
+      window.location.hash.slice(1)
+    );
+
+    const oauthToken = fragment.get("oauth_token");
+
+    if (oauthToken) {
+      sessionStorage.setItem("pravaha_access_token", oauthToken);
+
+      window.history.replaceState(
+        {},
+        "",
+        window.location.pathname + window.location.search
+      );
+    }
+
+    const token =
+      localStorage.getItem("pravaha_access_token") ||
+      sessionStorage.getItem("pravaha_access_token");
+
+    if (!token) {
+      setAuthReady(true);
+      return;
+    }
+
+    api
+      .get("/api/auth/me")
+      .then(() => setEntered(true))
+      .catch(() => {
+        localStorage.removeItem("pravaha_access_token");
+        sessionStorage.removeItem("pravaha_access_token");
+      })
+      .finally(() => setAuthReady(true));
+  }, []);
+
+  if (!authReady) {
+    return (
+      <div className="nx-auth-loading">
+        <span />
+        Restoring secure workspace session
+      </div>
+    );
   }
-  const token = localStorage.getItem("pravaha_access_token") || sessionStorage.getItem("pravaha_access_token");
-  if (!token) { setAuthReady(true); return; }
-  api.get("/api/auth/me")
-   .then(() => setEntered(true))
-   .catch(() => { localStorage.removeItem("pravaha_access_token"); sessionStorage.removeItem("pravaha_access_token"); })
-   .finally(() => setAuthReady(true));
- }, []);
- if (!authReady) return <div className="auth-loading"><span className="auth-spinner"/> RESTORING SECURE WORKSPACE SESSION</div>;
- if (!entered) return <AuthExperience light={light} onTheme={() => setLight(v => !v)} onAuthenticated={() => setEntered(true)} />;
- return <Dashboard />;
+
+  if (!entered) {
+    return (
+      <AuthExperience
+        light={light}
+        onTheme={() => setLight(v => !v)}
+        onAuthenticated={() => setEntered(true)}
+      />
+    );
+  }
+
+  return <Dashboard />;
 }
