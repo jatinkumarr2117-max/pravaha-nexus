@@ -10,3 +10,5 @@ dist/
 # Local environment
 .env
 .DS_Store
+# Local authentication database and signing key
+backend/.data/
