@@ -6,21 +6,25 @@ type Machine = { machine: string; department: string; electricity_kwh: number; w
 type Alert = { machine: string; severity: string; category: string };
 
 const slots = [
-  { x: 92, y: 112, zone: "THERMAL", type: "furnace" },
-  { x: 270, y: 112, zone: "THERMAL", type: "boiler" },
-  { x: 450, y: 112, zone: "UTILITIES", type: "compressor" },
-  { x: 630, y: 112, zone: "UTILITIES", type: "cooling" },
-  { x: 92, y: 275, zone: "PROCESS", type: "wash" },
-  { x: 270, y: 275, zone: "PROCESS", type: "wash" },
-  { x: 450, y: 275, zone: "HEAT TREATMENT", type: "oven" },
-  { x: 630, y: 275, zone: "PROCESS", type: "machine" }
+  { match: "furnace a", x: 92, y: 112, zone: "THERMAL" },
+  { match: "furnace b", x: 270, y: 112, zone: "THERMAL" },
+  { match: "boiler", x: 450, y: 112, zone: "THERMAL" },
+  { match: "compressor", x: 630, y: 112, zone: "UTILITIES" },
+  { match: "cooling", x: 92, y: 275, zone: "UTILITIES" },
+  { match: "wash line 01", x: 270, y: 275, zone: "PROCESS" },
+  { match: "wash line 02", x: 450, y: 275, zone: "PROCESS" },
+  { match: "oven", x: 630, y: 275, zone: "HEAT TREATMENT" }
 ];
 
 const compact = (value: number, unit: string) => `${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(value || 0)} ${unit}`;
 
 export default function FactoryDigitalTwin({ machines, alerts }: { machines: Machine[]; alerts: Alert[] }) {
   const [selected, setSelected] = useState(0);
-  const placed = useMemo(() => machines.map((machine, index) => ({ ...machine, ...(slots[index % slots.length]), index })), [machines]);
+  const placed = useMemo(() => machines.map((machine, index) => {
+    const key = machine.machine.toLowerCase();
+    const slot = slots.find(item => key.includes(item.match)) || slots[index % slots.length];
+    return { ...machine, ...slot, index };
+  }), [machines]);
   const active = placed[Math.min(selected, Math.max(0, placed.length - 1))];
   const alertMachines = new Set(alerts.map(item => item.machine));
   const totalElectricity = machines.reduce((sum, item) => sum + Number(item.electricity_kwh || 0), 0);
@@ -70,7 +74,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
               <path d={`M${x+9} ${y+19} H${x+115}`} stroke="#83cabb" strokeOpacity=".35"/>
               <g transform={`translate(${machine.x-12} ${machine.y-4})`} fill="none" stroke={isSelected ? "#d5ffef" : "#8dd4c3"} strokeWidth="1.6"><rect x="-14" y="-15" width="28" height="23" rx="4"/><path d="M-8 -21 V-15 M8 -21 V-15 M-8 8 V13 M8 8 V13 M-20 -3 H-14 M14 -3 H20"/></g>
               <text x={machine.x} y={y+48} fill="#effff9" fontSize="10" textAnchor="middle" fontWeight="700">{machine.machine.length > 17 ? machine.machine.slice(0,16)+"…" : machine.machine}</text>
-              <text x={machine.x} y={y+62} fill="#9dcfc2" fontSize="8" textAnchor="middle">{compact(machine.electricity_kwh, "kWh")} POWER</text>
+              <text x={machine.x} y={y+62} fill="#9dcfc2" fontSize="7.2" textAnchor="middle">E {compact(machine.electricity_kwh, "kWh")} · W {compact(machine.water_liters, "L")} · F {compact(machine.fuel_kg, "kg")}</text>
               {hasAlert && <circle cx={x+112} cy={y+10} r="5" fill="#f3b75f" filter="url(#nxTwinGlow)"/>}
               {isSelected && <rect x={x-4} y={y-4} width="132" height="80" rx="12" fill="none" stroke="#a4f3d8" strokeDasharray="4 4"/>}
             </g>;
