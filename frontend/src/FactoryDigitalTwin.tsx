@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
   Activity, AlertTriangle, Box, Factory, Flame, Gauge, Maximize2,
-  RotateCcw, Rotate3D, Waves, Zap
+  RotateCcw, Rotate3D, Waves, Zap, Crosshair, ChevronLeft, ChevronRight
 } from "lucide-react";
 
 type Machine = {
@@ -139,6 +139,7 @@ function buildMachine(machine: Machine, index: number, position: THREE.Vector3, 
     })
   );
   beacon.position.set(0.92, 2.45, 0.68);
+  beacon.userData.isStatusBeacon = true;
   group.add(beacon);
 
   const label = makeLabel(machine.machine, hasAlert ? "#ffd18a" : "#dffcf3");
@@ -354,8 +355,20 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     renderer.domElement.addEventListener("pointerup", onPointerUp);
 
     let frame = 0;
+    const clock = new THREE.Clock();
     const animate = () => {
       frame = window.requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+      machineGroups.forEach((group, index) => {
+        group.traverse(object => {
+          if (object.userData.isStatusBeacon && object instanceof THREE.Mesh) {
+            const pulse = 0.82 + Math.sin(elapsed * 2.8 + index * 0.7) * 0.18;
+            object.scale.setScalar(pulse);
+            const material = object.material as THREE.MeshStandardMaterial;
+            material.emissiveIntensity = 0.85 + pulse * 0.65;
+          }
+        });
+      });
       controls.update();
       renderer.render(scene, camera);
     };
@@ -431,6 +444,26 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     controlsRef.current?.target.set(0, 1.1, 0);
   };
 
+  const focusAsset = (index = selected) => {
+    const group = machineGroupsRef.current[index];
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!group || !camera || !controls) return;
+    const target = group.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+    const direction = camera.position.clone().sub(controls.target).normalize();
+    controls.target.copy(target);
+    camera.position.copy(target.clone().add(direction.multiplyScalar(10)));
+    controls.update();
+    setSelected(index);
+  };
+
+  const selectRelative = (offset: number) => {
+    if (!machines.length) return;
+    const next = (selected + offset + machines.length) % machines.length;
+    setSelected(next);
+    focusAsset(next);
+  };
+
   return (
     <section className="nx-twin-panel nx-twin-real3d">
       <style>{`
@@ -467,6 +500,11 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
         .nx-twin-real3d .nx-twin-asset-title>span{display:grid;place-items:center;width:42px;height:42px;border:1px solid #4bb99844;border-radius:11px;background:#143b34;color:#75dfbd}
         .nx-twin-real3d .nx-twin-asset-title h3{margin:0 0 4px;color:var(--text-primary,#e6efed);font-size:15px}
         .nx-twin-real3d .nx-twin-asset-title p{margin:0;color:var(--text-secondary,#93a6a6);font-size:11px}
+        .nx-twin-real3d .nx-twin-asset-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-8px 0 12px}
+        .nx-twin-real3d .nx-twin-asset-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:6px 9px;border:1px solid var(--border-color,rgba(130,160,160,.2));border-radius:8px;background:var(--surface-primary,rgba(255,255,255,.035));color:var(--text-primary,#dcebe6);font-size:10px;cursor:pointer;transition:background .18s,border-color .18s,transform .18s}
+        .nx-twin-real3d .nx-twin-asset-actions button:hover{border-color:#55c6a4;background:#16483d;transform:translateY(-1px)}
+        .nx-twin-real3d .nx-twin-asset-actions>div{display:flex;gap:5px}
+        .nx-twin-real3d .nx-twin-asset-actions>div button{width:30px;padding:5px}
         .nx-twin-real3d .nx-twin-resource-list{display:grid;gap:0}
         .nx-twin-real3d .nx-twin-resource-list>div{display:flex;justify-content:space-between;gap:8px;padding:13px 0;border-bottom:1px solid var(--border-color,rgba(130,160,160,.13))}
         .nx-twin-real3d .nx-twin-resource-list span{display:flex;align-items:center;gap:7px;color:var(--text-secondary,#93a6a6);font-size:11px}
@@ -525,6 +563,13 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
             <div className="nx-twin-asset-title">
               <span><Factory size={18}/></span>
               <div><h3>{active.machine}</h3><p>{active.department || "Production"}</p></div>
+            </div>
+            <div className="nx-twin-asset-actions">
+              <button type="button" onClick={() => focusAsset()}><Crosshair size={13}/> Focus asset</button>
+              <div>
+                <button type="button" aria-label="Previous asset" onClick={() => selectRelative(-1)}><ChevronLeft size={15}/></button>
+                <button type="button" aria-label="Next asset" onClick={() => selectRelative(1)}><ChevronRight size={15}/></button>
+              </div>
             </div>
             <div className="nx-twin-resource-list">
               <div><span><Zap size={14}/> Electricity</span><b>{compact(active.electricity_kwh, "kWh")}</b></div>
