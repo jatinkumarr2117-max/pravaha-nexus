@@ -1,7 +1,6 @@
 from __future__ import annotations
-import base64, hashlib, hmac, json, os, secrets, time, smtplib, ssl, threading
+import base64, hashlib, hmac, json, os, secrets, time, threading
 from datetime import datetime, timezone
-from email.message import EmailMessage
 from contextlib import contextmanager
 from pathlib import Path
 from dotenv import load_dotenv
