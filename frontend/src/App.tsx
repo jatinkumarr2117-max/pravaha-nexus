@@ -101,13 +101,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState<Tab>(() => {
     const slug = window.location.pathname.slice(1);
-    return nav.find(item => item.label.toLowerCase().replaceAll(" ", "-") === slug)?.label || "Overview";
+    return nav.find(item => item.label.toLowerCase().replace(/ /g, "-") === slug)?.label || "Overview";
   });
   const [mobileMenu, setMobileMenu] = useState(false);
   useEffect(() => {
     const syncTab = () => {
       const slug = window.location.pathname.slice(1);
-      const next = nav.find(item => item.label.toLowerCase().replaceAll(" ", "-") === slug)?.label;
+      const next = nav.find(item => item.label.toLowerCase().replace(/ /g, "-") === slug)?.label;
       if (next) setTab(next);
     };
     window.addEventListener("popstate", syncTab);
@@ -527,7 +527,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 onClick={() => {
                   setTab(item.label);
                   setMobileMenu(false);
-                  const route = item.label.toLowerCase().replaceAll(" ", "-");
+                  const route = item.label.toLowerCase().replace(/ /g, "-");
                   window.history.pushState({}, "", "/" + route);
                 }}
               >
@@ -1277,7 +1277,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                                 ).map(([key, value]: any) => (
                                   <tr key={key}>
                                     <td>
-                                      <b>{key.replaceAll("_", " ")}</b>
+                                      <b>{key.replace(/_/g, " ")}</b>
                                     </td>
 
                                     <td>{value.baseline ?? "â€”"}</td>
