@@ -221,6 +221,9 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     const rimLight = new THREE.PointLight(0x36c9ad, 65, 38);
     rimLight.position.set(-12, 8, -8);
     scene.add(rimLight);
+    const fillLight = new THREE.PointLight(0x4c8fe8, 28, 32);
+    fillLight.position.set(12, 6, 10);
+    scene.add(fillLight);
 
     const cols = Math.min(4, Math.max(1, machines.length));
     const rows = Math.max(1, Math.ceil(machines.length / 4));
@@ -235,8 +238,29 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     scene.add(floor);
 
     const grid = new THREE.GridHelper(Math.max(width, depth), Math.ceil(Math.max(width, depth) / 1.2), 0x28675e, 0x21443f);
-    grid.position.y = 0.01;
+    grid.position.y = 0.012;
     scene.add(grid);
+
+    // Painted logistics lanes and production-bay markings give the floor a readable industrial scale.
+    const laneMaterial = new THREE.MeshBasicMaterial({ color: 0xe5b85f, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+    const lane = new THREE.Mesh(new THREE.PlaneGeometry(1.15, Math.max(4, depth - 1.8)), laneMaterial);
+    lane.rotation.x = -Math.PI / 2;
+    lane.position.set(0, 0.018, 0);
+    scene.add(lane);
+    const markingMaterial = new THREE.LineBasicMaterial({ color: 0x70b9a5, transparent: true, opacity: 0.62 });
+    const addFloorOutline = (x: number, z: number, w: number, d: number) => {
+      const points = [
+        new THREE.Vector3(x-w/2, 0.026, z-d/2), new THREE.Vector3(x+w/2, 0.026, z-d/2),
+        new THREE.Vector3(x+w/2, 0.026, z+d/2), new THREE.Vector3(x-w/2, 0.026, z+d/2)
+      ];
+      const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), markingMaterial);
+      scene.add(line);
+    };
+    const aisleMaterial = new THREE.MeshBasicMaterial({ color: 0x2d756a, transparent: true, opacity: 0.16, side: THREE.DoubleSide });
+    const aisle = new THREE.Mesh(new THREE.PlaneGeometry(width - 2, 1.05), aisleMaterial);
+    aisle.rotation.x = -Math.PI / 2;
+    aisle.position.set(0, 0.02, depth / 2 - 1.05);
+    scene.add(aisle);
 
     const edgeMaterial = standard(0x3b7770, 0.7, 0.32);
     const halfW = width / 2;
@@ -267,11 +291,32 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       const row = Math.floor(index / 4);
       const x = (col - (Math.min(4, machines.length) - 1) / 2) * 5.2;
       const z = (row - (rows - 1) / 2) * 4.6;
+      addFloorOutline(x, z, 3.65, 3.45);
+      // Subtle safety hatching at each equipment bay.
+      const bayTag = makeLabel(`BAY ${String(index + 1).padStart(2, "0")}`, "#9ad9c6");
+      bayTag.scale.set(1.35, 0.34, 1);
+      bayTag.position.set(x - 1.28, 0.12, z - 1.48);
+      scene.add(bayTag);
+
       const group = buildMachine(machine, index, new THREE.Vector3(x, 0, z), alertMachines.has(machine.machine));
       scene.add(group);
       machineGroups.push(group);
     });
     machineGroupsRef.current = machineGroups;
+
+    // Suspended industrial luminaires add depth and a warmer architectural lighting layer.
+    const fixtureMaterial = standard(0x344e50, 0.72, 0.28);
+    const lampMaterial = new THREE.MeshStandardMaterial({ color: 0xc8fff0, emissive: 0x5edbb9, emissiveIntensity: 1.35 });
+    for (let x = -halfW + 2; x <= halfW - 1; x += 5.5) {
+      const rail = addBox(scene, [0.12, 0.12, depth - 2], [x, 3.78, 0], fixtureMaterial);
+      rail.castShadow = false;
+      for (const z of [-halfD + 2, 0, halfD - 2]) {
+        addBox(scene, [1.05, 0.08, 0.32], [x, 3.62, z], lampMaterial);
+        const glow = new THREE.PointLight(0x67d9ba, 8, 9);
+        glow.position.set(x, 3.35, z);
+        scene.add(glow);
+      }
+    }
 
     // Utility trunks run around the perimeter and branch into the production bays.
     const pipeY = 0.78;
@@ -405,7 +450,11 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
         .nx-twin-real3d .nx-twin-canvas-top{display:flex;justify-content:space-between;gap:12px;padding:12px 15px;border-bottom:1px solid #ffffff12;color:#9ac7bb;font-size:9px;font-weight:800;letter-spacing:1px}
         .nx-twin-real3d .nx-twin-canvas-top span:first-child{display:flex;align-items:center;gap:7px}
         .nx-twin-real3d .nx-twin-canvas-top span:last-child{color:#6e9290}
-        .nx-twin-real3d .nx-twin-scene{height:540px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#143b3b,#09191d 75%)}
+        .nx-twin-real3d .nx-twin-scene{height:590px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#1a4844 0%,#0c2529 48%,#071519 100%)}
+        .nx-twin-real3d .nx-twin-canvas{box-shadow:0 22px 60px rgba(0,0,0,.18),inset 0 1px 0 #ffffff0b}
+        .nx-twin-real3d .nx-twin-scene:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(3,14,17,.04),transparent 58%,rgba(3,14,17,.22))}
+        .nx-twin-real3d .nx-twin-scene-tools{box-shadow:0 12px 35px #0005}
+        .nx-twin-real3d .nx-twin-hint{box-shadow:0 8px 25px #0004}
         .nx-twin-real3d .nx-twin-scene-tools{position:absolute;z-index:2;top:13px;right:13px;display:flex;gap:5px;padding:5px;border:1px solid #7ac7ae30;border-radius:11px;background:#071b1dcc;backdrop-filter:blur(12px)}
         .nx-twin-real3d .nx-twin-scene-tools button{display:flex;align-items:center;gap:5px;padding:7px 9px;border:1px solid transparent;border-radius:7px;background:transparent;color:#c6e6dc;font-size:10px;cursor:pointer}
         .nx-twin-real3d .nx-twin-scene-tools button:hover,.nx-twin-real3d .nx-twin-scene-tools button.active{border-color:#5bd3ae55;background:#1a5146;color:#fff}
@@ -438,10 +487,10 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       <div className="nx-twin-heading">
         <div>
           <span className="nx-twin-eyebrow"><span/> LIVE INDUSTRIAL DIGITAL TWIN</span>
-          <h2>Factory 3D prototype</h2>
-          <p>Explore a real-time 3D scene of the production floor. Orbit, zoom and select equipment to inspect resource use and active signals.</p>
+          <h2>Industrial digital twin</h2>
+          <p>Explore a layered 3D production environment with marked equipment bays, utility routes and live resource context. Orbit, zoom and select any asset to inspect its operational footprint.</p>
         </div>
-        <div className="nx-twin-status"><Activity size={14}/> THREE.JS / INTERACTIVE SCENE</div>
+        <div className="nx-twin-status"><Activity size={14}/> LIVE DATA · INTERACTIVE 3D</div>
       </div>
 
       <div className="nx-twin-metrics">
@@ -463,7 +512,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
               <button type="button" className={viewLabel === "FRONT" ? "active" : ""} onClick={() => setCameraView("front")}>FRONT</button>
               <button type="button" onClick={resetCamera} aria-label="Reset camera"><RotateCcw size={13}/></button>
             </div>
-            <div className="nx-twin-hint"><Maximize2 size={11} style={{display:"inline",verticalAlign:"-2px",marginRight:5}}/> Drag to orbit · Scroll to zoom · Click a machine</div>
+            <div className="nx-twin-hint"><Maximize2 size={11} style={{display:"inline",verticalAlign:"-2px",marginRight:5}}/> Drag to orbit · Scroll to zoom · Select an asset · Gold = active signal</div>
           </div>
         </div>
 
