@@ -1,0 +1,29 @@
+name: PRAVAHA daily synthetic factory data
+
+on:
+  schedule:
+    - cron: "30 1 * * *" # 07:00 Asia/Kolkata
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advance-demo-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Advance synthetic factory readings
+        env:
+          API_BASE_URL: ${{ secrets.PRAVAHA_API_BASE_URL }}
+          CRON_TOKEN: ${{ secrets.PRAVAHA_DEMO_CRON_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${API_BASE_URL:-}" ] || [ -z "${CRON_TOKEN:-}" ]; then
+            echo "Missing PRAVAHA_API_BASE_URL or PRAVAHA_DEMO_CRON_TOKEN repository secrets."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 5 --retry-all-errors \
+            -X POST "${API_BASE_URL%/}/api/demo/cron" \
+            -H "X-PRAVAHA-Cron-Token: ${CRON_TOKEN}" \
+            -H "Content-Type: application/json"
