@@ -163,7 +163,7 @@ def test_public_signup_creates_signin_ready_email_password_account(monkeypatch):
         "email": email, "full_name": "Signup Flow", "password": "Signup-test-password-2026!"
     })
     assert response.status_code == 201
-    assert response.json()["user"]["email_verified"] if "email_verified" in response.json()["user"] else True
+    assert response.json()["message"] == "Account created successfully. You can now sign in."
     assert sent == []
 
     login = TestClient(app).post("/api/auth/login", json={
