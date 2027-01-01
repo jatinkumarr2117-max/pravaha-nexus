@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 from app.main import app, demo_data, validate_frame, analyze
 from app.auth import create_user, get_user_by_email, issue_token
+import uuid
 
 _test_user = get_user_by_email("ci-admin@example.com")
 if _test_user is None:
@@ -207,3 +208,65 @@ def test_oauth_callback_rejects_invalid_state():
         follow_redirects=False)
     assert response.status_code == 303
     assert "oauth_error=" in response.headers["location"]
+
+
+def test_self_service_profile_update():
+    email = f"profile-{uuid.uuid4().hex}@example.com"
+    user = create_user(email, "Profile-test-password-2027!", "Profile Test", "Operator")
+    own_client = TestClient(app)
+    own_client.headers.update({"Authorization": "Bearer " + issue_token(user)[0]})
+    response = own_client.patch("/api/auth/me", json={"full_name": "Updated Profile"})
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "Updated Profile"
+
+
+def test_self_service_password_change_invalidates_old_session():
+    email = f"security-{uuid.uuid4().hex}@example.com"
+    user = create_user(email, "Initial-test-password-2027!", "Security Test", "Operator")
+    own_client = TestClient(app)
+    own_client.headers.update({"Authorization": "Bearer " + issue_token(user)[0]})
+
+    changed = own_client.post("/api/auth/change-password", json={
+        "current_password": "Initial-test-password-2027!",
+        "new_password": "Replacement-test-password-2027!"
+    })
+    assert changed.status_code == 200
+    assert own_client.get("/api/auth/me").status_code == 401
+
+    login = own_client.post("/api/auth/login", json={
+        "email": email,
+        "password": "Replacement-test-password-2027!"
+    })
+    assert login.status_code == 200
+
+
+def test_brevo_sender_does_not_fall_back_to_gmail(monkeypatch):
+    from app import auth
+
+    calls = []
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self, timeout):
+            assert timeout == 20.0
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def post(self, url, headers, json):
+            calls.append((url, headers, json))
+            return FakeResponse()
+
+    monkeypatch.setenv("BREVO_API_KEY", "test-brevo-key")
+    monkeypatch.setenv("BREVO_SENDER_EMAIL", "verified@example.com")
+    monkeypatch.setenv("BREVO_SENDER_NAME", "PRAVAHA NEXUS")
+    monkeypatch.setattr(auth.httpx, "Client", FakeClient)
+
+    auth._send_email("recipient@example.com", "Reset password", "text", "<p>html</p>")
+
+    assert len(calls) == 1
+    assert calls[0][0] == "https://api.brevo.com/v3/smtp/email"
+    assert calls[0][1]["api-key"] == "test-brevo-key"
+    assert calls[0][2]["to"] == [{"email": "recipient@example.com"}]
