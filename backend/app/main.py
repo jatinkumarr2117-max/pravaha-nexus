@@ -65,10 +65,12 @@ def _active_data() -> pd.DataFrame:
     if DATA is not None and DATA_SOURCE == "uploaded":
         return DATA
     if DATA is not None and DATA_SOURCE.startswith("synthetic demo"):
-        fresh, updated_at = load_synthetic_frame()
-        if fresh is not None and updated_at != _DEMO_CACHE_UPDATED_AT:
-            DATA, _DEMO_CACHE_UPDATED_AT = fresh, updated_at
-            DATA_SOURCE = "synthetic demo (daily auto-refresh)"
+        updated_at = get_synthetic_updated_at()
+        if updated_at and updated_at != _DEMO_CACHE_UPDATED_AT:
+            fresh, updated_at = load_synthetic_frame()
+            if fresh is not None:
+                DATA, _DEMO_CACHE_UPDATED_AT = fresh, updated_at
+                DATA_SOURCE = "synthetic demo (daily auto-refresh)"
         return DATA
     if _restore_dataset() and DATA_SOURCE == "uploaded":
         return DATA
