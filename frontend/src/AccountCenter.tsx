@@ -3,7 +3,7 @@ import axios from "axios";
 import { Activity, ArrowLeft, ArrowRight, CheckCircle2, KeyRound, LogOut, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { motion } from "framer-motion";
 
-const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000" });
+const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8001" });
 api.interceptors.request.use(config => {
   const token = localStorage.getItem("pravaha_access_token") || sessionStorage.getItem("pravaha_access_token");
   if (token) config.headers.Authorization = `Bearer ${token}`;
