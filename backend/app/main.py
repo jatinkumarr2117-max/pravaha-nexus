@@ -1,18 +1,19 @@
 from __future__ import annotations
 from io import BytesIO
+import hmac
 from typing import Any
 import json
 import os
 from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, UploadFile, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.intelligence import investigate, recommendations
 from app.verification import create_baseline, compare_with_baseline, verification_history
 from app.auth import AuthMiddleware, router as auth_router
 from app.database import session as db_session, USE_POSTGRES
-from app.demo_store import ensure_seed as ensure_synthetic_seed, load_frame as load_synthetic_frame
+from app.demo_store import ensure_seed as ensure_synthetic_seed, load_frame as load_synthetic_frame, get_updated_at as get_synthetic_updated_at
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
@@ -256,6 +257,19 @@ def load_demo():
 def activate_demo():
     return load_demo()
 
+@app.post("/api/demo/cron")
+def advance_demo_data(request: Request):
+    """Secret-authenticated GitHub Actions hook; never modifies uploaded datasets."""
+    expected = os.getenv("PRAVAHA_DEMO_CRON_TOKEN", "").strip()
+    supplied = request.headers.get("X-PRAVAHA-Cron-Token", "")
+    if len(expected) < 32 or not supplied or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(404, "Scheduled data endpoint is unavailable.")
+    inserted = ensure_synthetic_seed(days=90)
+    global _OVERVIEW_CACHE
+    _OVERVIEW_CACHE = None
+    return {"message": "Synthetic demo readings advanced.", "inserted_rows": inserted,
+            "dataset": demo_status()}
+
 @app.get("/api/demo/status")
 def demo_status():
     from app.demo_store import status as get_synthetic_status
@@ -283,7 +297,13 @@ async def upload_data(file: UploadFile = File(...)):
 
 @app.get("/api/analytics/overview")
 def overview():
-    global _OVERVIEW_CACHE
+    global _OVERVIEW_CACHE, DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT
+    if DATA_SOURCE.startswith("synthetic demo"):
+        latest_version = get_synthetic_updated_at()
+        if latest_version and latest_version != _DEMO_CACHE_UPDATED_AT:
+            DATA, _DEMO_CACHE_UPDATED_AT = load_synthetic_frame()
+            DATA_SOURCE = "synthetic demo (daily auto-refresh)"
+            _OVERVIEW_CACHE = None
     if _OVERVIEW_CACHE is None:
         _OVERVIEW_CACHE = analyze(_active_data())
     return _OVERVIEW_CACHE
