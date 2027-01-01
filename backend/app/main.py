@@ -300,14 +300,16 @@ async def upload_data(file: UploadFile = File(...)):
 @app.get("/api/analytics/overview")
 def overview():
     global _OVERVIEW_CACHE, DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT
+    frame = _active_data()  # Restore an uploaded dataset before considering demo refreshes.
     if DATA_SOURCE.startswith("synthetic demo"):
         latest_version = get_synthetic_updated_at()
         if latest_version and latest_version != _DEMO_CACHE_UPDATED_AT:
             DATA, _DEMO_CACHE_UPDATED_AT = load_synthetic_frame()
             DATA_SOURCE = "synthetic demo (daily auto-refresh)"
+            frame = DATA
             _OVERVIEW_CACHE = None
     if _OVERVIEW_CACHE is None:
-        _OVERVIEW_CACHE = analyze(_active_data())
+        _OVERVIEW_CACHE = analyze(frame)
     return _OVERVIEW_CACHE
 
 @app.get("/api/alerts")
