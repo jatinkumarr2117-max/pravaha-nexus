@@ -319,6 +319,57 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 def _send_email(to_email: str, subject: str, text_body: str, html_body: str):
+    api_key = os.getenv("BREVO_API_KEY", "").strip()
+    sender_email = os.getenv("BREVO_SENDER_EMAIL", "").strip()
+    sender_name = os.getenv("BREVO_SENDER_NAME", "PRAVAHA NEXUS").strip()
+
+    if not api_key or not sender_email:
+        raise HTTPException(
+            503,
+            "Brevo email service is not configured by the administrator."
+        )
+
+    payload = {
+        "sender": {
+            "name": sender_name,
+            "email": sender_email
+        },
+        "to": [
+            {
+                "email": to_email
+            }
+        ],
+        "subject": subject,
+        "textContent": text_body,
+        "htmlContent": html_body
+    }
+
+    headers = {
+        "api-key": api_key,
+        "accept": "application/json",
+        "content-type": "application/json"
+    }
+
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            response = client.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers=headers,
+                json=payload
+            )
+            response.raise_for_status()
+
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            502,
+            "Brevo rejected the email request. Check sender verification and API configuration."
+        ) from exc
+
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            502,
+            "Could not connect to the Brevo email service."
+        ) from exc
     username = os.getenv("SMTP_USER", "").strip()
     app_password = os.getenv("SMTP_APP_PASSWORD", "").replace(" ", "")
     sender = os.getenv("SMTP_FROM", username).strip()
