@@ -331,15 +331,14 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       controls.dispose();
       scene.traverse(object => {
-        if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) {
-          object.geometry?.dispose?.();
-          const materials = Array.isArray(object.material) ? object.material : [object.material];
-          materials.forEach(material => {
-            const map = (material as THREE.Material & { map?: THREE.Texture }).map;
-            map?.dispose();
-            material.dispose();
-          });
-        }
+        if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Sprite)) return;
+        if (object instanceof THREE.Mesh) object.geometry.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach(material => {
+          const map = (material as THREE.Material & { map?: THREE.Texture }).map;
+          map?.dispose();
+          material.dispose();
+        });
       });
       renderer.dispose();
       if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement);
