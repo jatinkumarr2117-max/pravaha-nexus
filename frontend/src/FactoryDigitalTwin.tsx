@@ -55,26 +55,34 @@ function addCylinder(parent: THREE.Object3D, radiusTop: number, radiusBottom: nu
 
 function makeLabel(text: string, color = "#dffcf3") {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 768;
+  canvas.height = 176;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "rgba(7, 22, 26, .82)";
-    ctx.roundRect(5, 5, 502, 118, 18);
+    ctx.shadowColor = "rgba(0,0,0,.95)";
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "rgba(3, 12, 15, .97)";
+    ctx.roundRect(5, 5, 758, 166, 22);
     ctx.fill();
-    ctx.strokeStyle = "rgba(111, 216, 188, .6)";
-    ctx.lineWidth = 3;
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(125, 235, 205, .95)";
+    ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.font = "700 38px Inter, Arial, sans-serif";
-    ctx.fillStyle = color;
+    ctx.font = "800 48px Inter, Arial, sans-serif";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#061114";
+    ctx.lineWidth = 7;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(text.toUpperCase().slice(0, 22), 256, 65);
+    const labelText = text.toUpperCase().slice(0, 22);
+    ctx.strokeText(labelText, 384, 88);
+    ctx.fillStyle = color === "#ffd18a" ? "#ffe0a8" : "#f0fff9";
+    ctx.fillText(labelText, 384, 88);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
-  sprite.scale.set(2.8, 0.7, 1);
+  sprite.scale.set(3.25, 0.75, 1);
   return sprite;
 }
 
@@ -91,7 +99,19 @@ function buildMachine(machine: Machine, index: number, position: THREE.Vector3, 
 
   addBox(group, [2.6, 0.28, 2.05], [0, 0.22, 0], dark);
   for (const x of [-0.92, 0.92]) {
-    for (const z of [-0.68, 0.68]) addBox(group, [0.13, 0.45, 0.13], [x, 0.52, z], steel);
+    for (const z of [-0.68, 0.68]) {
+      addBox(group, [0.13, 0.45, 0.13], [x, 0.52, z], steel);
+      addCylinder(group, 0.075, 0.075, 0.035, [x, 0.39, z], standard(0xc3d0cb, 0.82, 0.22), 12);
+    }
+  }
+  // Shared industrial details: service panel, fasteners and a guarded cable run.
+  addBox(group, [0.72, 0.42, 0.055], [-0.78, 0.78, 0.94], standard(0x17282b, 0.42, 0.48));
+  addBox(group, [0.52, 0.035, 0.025], [-0.78, 0.9, 0.975], standard(0x4bc6a2, 0.5, 0.32));
+  for (const x of [-1.06, -0.5]) {
+    for (const y of [0.65, 0.9]) addCylinder(group, 0.025, 0.025, 0.025, [x, y, 0.985], standard(0xb5c4c0, 0.85, 0.2), 10, [Math.PI / 2, 0, 0]);
+  }
+  for (let y = 0.9; y <= 1.55; y += 0.16) {
+    addBox(group, [0.52, 0.035, 0.035], [0.96, y, 0.76], dark);
   }
 
   if (name.includes("furnace") || name.includes("oven") || name.includes("kiln")) {
@@ -102,12 +122,22 @@ function buildMachine(machine: Machine, index: number, position: THREE.Vector3, 
     addCylinder(group, 0.23, 0.28, 1.1, [0.58, 2.85, -0.42], steel);
     addCylinder(group, 0.31, 0.31, 0.12, [0.58, 3.42, -0.42], dark);
     addBox(group, [0.48, 0.38, 0.5], [0.72, 0.58, -0.4], accent);
+    // Exhaust stack collar and protective heat-shield ribs.
+    addCylinder(group, 0.29, 0.29, 0.09, [0.58, 2.55, -0.42], dark);
+    for (const x of [-0.58, 0.58]) addBox(group, [0.07, 1.28, 0.08], [x, 1.45, 0.79], steel);
+    addBox(group, [1.45, 0.08, 0.08], [0, 2.28, 0.79], steel);
   } else if (name.includes("boiler") || name.includes("tank") || name.includes("vessel")) {
     addCylinder(group, 0.76, 0.76, 1.9, [0, 1.5, 0], lightSteel, 32, [Math.PI / 2, 0, 0]);
     addCylinder(group, 0.18, 0.18, 0.2, [0, 1.5, 0.98], accent, 20, [Math.PI / 2, 0, 0]);
     addCylinder(group, 0.12, 0.12, 0.62, [-0.48, 2.65, 0], steel);
     for (const x of [-0.55, 0.55]) addBox(group, [0.13, 0.8, 0.16], [x, 0.72, 0], dark);
     addBox(group, [0.55, 0.34, 0.5], [0.95, 0.55, -0.35], accent);
+    // Vessel head rings, pressure gauge and safety valve.
+    addCylinder(group, 0.79, 0.79, 0.08, [0, 1.5, 0.91], steel, 32, [Math.PI / 2, 0, 0]);
+    addCylinder(group, 0.14, 0.14, 0.12, [0.48, 2.55, 0.15], dark, 20);
+    addCylinder(group, 0.105, 0.105, 0.035, [0.48, 2.55, 0.23], standard(0xe7f2ec, 0.3, 0.3), 20);
+    addCylinder(group, 0.075, 0.075, 0.42, [-0.55, 2.55, 0], accent);
+    for (const y of [0.95, 1.15, 1.35, 1.55, 1.75, 1.95]) addBox(group, [0.12, 0.045, 0.16], [-0.72, y, 0], dark);
   } else if (name.includes("pump") || name.includes("motor") || name.includes("compressor")) {
     addCylinder(group, 0.56, 0.56, 1.15, [-0.38, 1.12, 0], lightSteel, 24, [0, 0, Math.PI / 2]);
     addCylinder(group, 0.38, 0.38, 0.28, [0.38, 1.12, 0], accent, 24, [0, 0, Math.PI / 2]);
@@ -115,6 +145,10 @@ function buildMachine(machine: Machine, index: number, position: THREE.Vector3, 
     addBox(group, [0.72, 0.9, 0.72], [0.83, 0.9, 0], steel);
     addBox(group, [0.4, 0.3, 0.06], [0.83, 1.05, 0.38], glass);
     addCylinder(group, 0.08, 0.08, 0.7, [0.85, 1.65, 0], accent);
+    // Motor cooling fins, coupling guard and foot bolts.
+    for (let x = -0.82; x <= 0.12; x += 0.14) addBox(group, [0.045, 0.62, 0.72], [x, 1.12, 0], steel);
+    addBox(group, [0.28, 0.68, 0.82], [0.22, 1.12, 0], dark);
+    for (const x of [-0.82, 0.02]) for (const z of [-0.28, 0.28]) addCylinder(group, 0.055, 0.055, 0.035, [x, 0.55, z], standard(0xc3d0cb, 0.82, 0.22), 12);
   } else if (name.includes("wash") || name.includes("line") || name.includes("conveyor")) {
     addBox(group, [2.05, 0.32, 1.25], [0, 1.05, 0], dark);
     for (const x of [-0.78, -0.26, 0.26, 0.78]) {
@@ -122,6 +156,8 @@ function buildMachine(machine: Machine, index: number, position: THREE.Vector3, 
     }
     addBox(group, [1.75, 0.58, 0.9], [0, 1.55, 0], glass);
     for (const x of [-0.7, 0.7]) addBox(group, [0.1, 0.7, 0.1], [x, 0.72, 0], accent);
+    for (const x of [-0.85, -0.42, 0, 0.42, 0.85]) addCylinder(group, 0.09, 0.09, 1.15, [x, 1.05, 0.62], steel, 16, [Math.PI / 2, 0, 0]);
+    addBox(group, [1.9, 0.09, 0.08], [0, 1.9, 0.53], accent);
   } else {
     addBox(group, [1.65, 1.55, 1.45], [0, 1.25, 0], lightSteel);
     addBox(group, [0.95, 0.78, 0.07], [0, 1.32, 0.75], dark);
@@ -476,8 +512,9 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
         .nx-twin-real3d .nx-twin-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
         .nx-twin-real3d .nx-twin-metrics>div{display:grid;grid-template-columns:22px 1fr;gap:2px 8px;padding:12px;border:1px solid var(--border-color,rgba(130,160,160,.16));border-radius:12px;background:var(--surface-secondary,rgba(255,255,255,.025))}
         .nx-twin-real3d .nx-twin-metrics svg{grid-row:span 2;color:#5ed0ae}
-        .nx-twin-real3d .nx-twin-metrics span{font-size:10px;color:var(--text-secondary,#93a6a6)}
-        .nx-twin-real3d .nx-twin-metrics b{font-size:16px;color:var(--text-primary,#e6efed);font-variant-numeric:tabular-nums}
+        .nx-twin-real3d .nx-twin-metrics span{font-size:10px;color:#b8cbc6;font-weight:700}
+        .nx-twin-real3d .nx-twin-metrics b{font-size:17px;color:#f4fff9;font-weight:850;letter-spacing:.15px;font-variant-numeric:tabular-nums;text-shadow:0 1px 0 #000,0 0 14px rgba(72,220,178,.22)}
+        .nx-twin-real3d .nx-twin-resource-list b,.nx-twin-real3d .nx-twin-resource-list strong{color:#f4fff9!important;font-weight:800;text-shadow:0 1px 0 #000}
         .nx-twin-real3d .nx-twin-workspace{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:13px}
         .nx-twin-real3d .nx-twin-canvas{min-width:0;overflow:hidden;border:1px solid rgba(94,190,165,.22);border-radius:16px;background:#09191d}
         .nx-twin-real3d .nx-twin-canvas-top{display:flex;justify-content:space-between;gap:12px;padding:12px 15px;border-bottom:1px solid #ffffff12;color:#9ac7bb;font-size:9px;font-weight:800;letter-spacing:1px}
