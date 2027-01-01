@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import axios from "axios";
 import { Activity, ArrowLeft, ArrowRight, CheckCircle2, KeyRound, LogOut, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { motion } from "framer-motion";
@@ -13,7 +13,7 @@ api.interceptors.request.use(config => {
 type User = { id: string; email: string; full_name: string; role: string; created_at?: string; last_login?: string | null };
 type Props = { mode: "profile" | "security"; onBack: () => void; onLogout: () => void };
 
-function Shell({ title, eyebrow, children, onBack }: { title: string; eyebrow: string; children: React.ReactNode; onBack: () => void }) {
+function Shell({ title, eyebrow, children, onBack }: { title: string; eyebrow: string; children: ReactNode; onBack: () => void }) {
   return <main className="nx-account-shell">
     <header className="nx-account-topbar">
       <a className="nx-account-brand" href="/overview"><span><Activity size={19}/></span> PRAVAHA <i>/</i> NEXUS</a>
