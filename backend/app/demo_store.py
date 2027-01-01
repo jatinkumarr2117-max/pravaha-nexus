@@ -113,3 +113,10 @@ def status() -> dict[str,Any]:
         meta=db.execute("SELECT updated_at FROM factory_demo_meta WHERE id=1").fetchone()
     return {**dict(row),"updated_at":meta["updated_at"] if meta else None,
     "daily_readings":len(MACHINES)*24,"machines_expected":len(MACHINES)}
+
+
+def get_updated_at() -> str | None:
+    ensure_tables()
+    with db_session() as db:
+        row = db.execute("SELECT updated_at FROM factory_demo_meta WHERE id=1").fetchone()
+    return row["updated_at"] if row else None
