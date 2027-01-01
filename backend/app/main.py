@@ -12,6 +12,7 @@ from app.intelligence import investigate, recommendations
 from app.verification import create_baseline, compare_with_baseline, verification_history
 from app.auth import AuthMiddleware, router as auth_router
 from app.database import session as db_session, USE_POSTGRES
+from app.demo_store import ensure_seed as ensure_synthetic_seed, load_frame as load_synthetic_frame
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
@@ -27,6 +28,7 @@ REQUIRED = {"timestamp", "department", "machine", "electricity_kwh", "water_lite
             "fuel_kg", "production_output", "operating_status", "temperature_c"}
 DATA: pd.DataFrame | None = None
 DATA_SOURCE = "synthetic demo"
+_DEMO_CACHE_UPDATED_AT: str | None = None
 # Per-process caches: avoid re-reading and JSON-decoding the full dataset from Neon
 # and re-running the complete pandas analysis for every dashboard/API request.
 _OVERVIEW_CACHE: dict[str, Any] | None = None
@@ -58,11 +60,20 @@ def _restore_dataset() -> bool:
     return True
 
 def _active_data() -> pd.DataFrame:
-    global DATA, DATA_SOURCE
-    # DATA is populated once per worker, then reused until a new dataset is loaded.
-    if DATA is not None:
+    global DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT
+    if DATA is not None and DATA_SOURCE == "uploaded":
         return DATA
-    if _restore_dataset():
+    if DATA is not None and DATA_SOURCE.startswith("synthetic demo"):
+        fresh, updated_at = load_synthetic_frame()
+        if fresh is not None and updated_at != _DEMO_CACHE_UPDATED_AT:
+            DATA, _DEMO_CACHE_UPDATED_AT = fresh, updated_at
+            DATA_SOURCE = "synthetic demo (daily auto-refresh)"
+        return DATA
+    if _restore_dataset() and DATA_SOURCE == "uploaded":
+        return DATA
+    fresh, updated_at = load_synthetic_frame()
+    if fresh is not None:
+        DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT = fresh, "synthetic demo (daily auto-refresh)", updated_at
         return DATA
     load_demo()
     return DATA
@@ -233,13 +244,22 @@ def readiness():
 
 @app.post("/api/demo/load")
 def load_demo():
-    global DATA, DATA_SOURCE
-    global _OVERVIEW_CACHE
-    DATA = demo_data()
-    DATA_SOURCE = "synthetic demo"
+    global DATA, DATA_SOURCE, _OVERVIEW_CACHE, _DEMO_CACHE_UPDATED_AT
+    ensure_synthetic_seed(days=90)
+    DATA, _DEMO_CACHE_UPDATED_AT = load_synthetic_frame()
+    DATA_SOURCE = "synthetic demo (daily auto-refresh)"
     _OVERVIEW_CACHE = None
-    _persist_dataset(DATA, DATA_SOURCE)
-    return {"message": "30-day synthetic factory dataset loaded and saved.", "rows": len(DATA), "source": DATA_SOURCE}
+    return {"message": "Synthetic demo dataset activated. Scheduled readings are stored separately from uploads.",
+            "rows": len(DATA), "source": DATA_SOURCE}
+
+@app.post("/api/demo/activate")
+def activate_demo():
+    return load_demo()
+
+@app.get("/api/demo/status")
+def demo_status():
+    from app.demo_store import status as get_synthetic_status
+    return get_synthetic_status()
 
 @app.post("/api/data/upload")
 async def upload_data(file: UploadFile = File(...)):
