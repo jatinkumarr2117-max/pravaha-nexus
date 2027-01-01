@@ -213,6 +213,11 @@ class UpdateUserBody(BaseModel):
     is_active: bool | None = None
     role: str | None = None
     full_name: str | None = Field(default=None,min_length=2,max_length=100)
+class ProfileUpdateBody(BaseModel):
+    full_name: str = Field(min_length=2,max_length=100)
+class ChangePasswordBody(BaseModel):
+    current_password: str = Field(min_length=1,max_length=256)
+    new_password: str = Field(min_length=12,max_length=256)
 class ResetPasswordBody(BaseModel):
     password: str = Field(min_length=12,max_length=256)
 class EmailBody(BaseModel):
@@ -263,6 +268,33 @@ def bootstrap_admin(body: BootstrapAdminBody, request: Request):
 @router.get("/me")
 def me(request: Request):
     return request.state.user
+
+@router.patch("/me")
+def update_me(body: ProfileUpdateBody, request: Request):
+    user_id = request.state.user["id"]
+    full_name = body.full_name.strip()
+    if len(full_name) < 2:
+        raise HTTPException(422, "Enter a name with at least two characters.")
+    with _connect() as db:
+        db.execute(
+            "UPDATE users SET full_name=?,updated_at=? WHERE id=?",
+            (full_name, datetime.now(timezone.utc).isoformat(), user_id)
+        )
+    return _public(get_user_by_id(user_id))
+
+@router.post("/change-password")
+def change_password(body: ChangePasswordBody, request: Request):
+    user = get_user_by_id(request.state.user["id"])
+    if not user or not _verify_password(body.current_password, user["password_hash"]):
+        raise HTTPException(400, "Your current password is incorrect.")
+    if hmac.compare_digest(body.current_password, body.new_password):
+        raise HTTPException(400, "Choose a new password different from your current password.")
+    with _connect() as db:
+        db.execute(
+            "UPDATE users SET password_hash=?,session_version=session_version+1,updated_at=? WHERE id=?",
+            (_hash_password(body.new_password), datetime.now(timezone.utc).isoformat(), user["id"])
+        )
+    return {"message": "Password changed. All existing sessions have been invalidated."}
 
 @router.get("/users")
 def list_users(request: Request):
@@ -322,72 +354,29 @@ def _send_email(to_email: str, subject: str, text_body: str, html_body: str):
     api_key = os.getenv("BREVO_API_KEY", "").strip()
     sender_email = os.getenv("BREVO_SENDER_EMAIL", "").strip()
     sender_name = os.getenv("BREVO_SENDER_NAME", "PRAVAHA NEXUS").strip()
-
     if not api_key or not sender_email:
-        raise HTTPException(
-            503,
-            "Brevo email service is not configured by the administrator."
-        )
+        raise HTTPException(503, "Brevo email service is not configured by the administrator.")
 
     payload = {
-        "sender": {
-            "name": sender_name,
-            "email": sender_email
-        },
-        "to": [
-            {
-                "email": to_email
-            }
-        ],
+        "sender": {"name": sender_name, "email": sender_email},
+        "to": [{"email": to_email}],
         "subject": subject,
         "textContent": text_body,
-        "htmlContent": html_body
+        "htmlContent": html_body,
     }
-
-    headers = {
-        "api-key": api_key,
-        "accept": "application/json",
-        "content-type": "application/json"
-    }
-
     try:
         with httpx.Client(timeout=20.0) as client:
             response = client.post(
                 "https://api.brevo.com/v3/smtp/email",
-                headers=headers,
-                json=payload
+                headers={"api-key": api_key, "accept": "application/json", "content-type": "application/json"},
+                json=payload,
             )
             response.raise_for_status()
-
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(
-            502,
-            "Brevo rejected the email request. Check sender verification and API configuration."
-        ) from exc
-
+        # Keep the API key and provider response body out of client-facing errors.
+        raise HTTPException(502, "Brevo rejected the email request. Check the verified sender and API configuration.") from exc
     except httpx.RequestError as exc:
-        raise HTTPException(
-            502,
-            "Could not connect to the Brevo email service."
-        ) from exc
-    username = os.getenv("SMTP_USER", "").strip()
-    app_password = os.getenv("SMTP_APP_PASSWORD", "").replace(" ", "")
-    sender = os.getenv("SMTP_FROM", username).strip()
-    if not username or not app_password or not sender:
-        raise HTTPException(503, "Gmail SMTP is not configured by the administrator.")
-    message = EmailMessage()
-    message["Subject"], message["From"], message["To"] = subject, sender, to_email
-    message.set_content(text_body)
-    message.add_alternative(html_body, subtype="html")
-    try:
-        with smtplib.SMTP(os.getenv("SMTP_HOST", "smtp.gmail.com"), int(os.getenv("SMTP_PORT", "587")), timeout=15) as server:
-            server.ehlo()
-            server.starttls(context=ssl.create_default_context())
-            server.ehlo()
-            server.login(username, app_password)
-            server.send_message(message)
-    except (OSError, smtplib.SMTPException) as exc:
-        raise HTTPException(502, "Gmail could not deliver the email. Check SMTP settings and the Google App Password.") from exc
+        raise HTTPException(502, "Could not connect to the Brevo email service.") from exc
 
 def _email_link(parameter: str, token: str) -> str:
     return os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/") + "/?" + parameter + "=" + token
