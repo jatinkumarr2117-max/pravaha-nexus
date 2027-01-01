@@ -25,6 +25,8 @@ import {
   KeyRound,
 } from "lucide-react";
 
+import LoadingIndicator from "./LoadingIndicator";
+
 type User = {
   id: string;
   email: string;
@@ -38,7 +40,13 @@ type Props = {
   onAuthenticated: (user: User) => void;
 };
 
-type Page = "welcome" | "login" | "signup" | "forgot" | "reset" | "verify";
+type Page =
+  | "welcome"
+  | "login"
+  | "signup"
+  | "forgot"
+  | "reset"
+  | "verify";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000",
@@ -85,12 +93,20 @@ export default function AuthExperience({
         })
         .finally(() => {
           setBusy(false);
-          window.history.replaceState({}, "", window.location.pathname);
+          window.history.replaceState(
+            {},
+            "",
+            window.location.pathname
+          );
         });
     } else if (reset) {
       setResetToken(reset);
       setPage("reset");
-      window.history.replaceState({}, "", window.location.pathname);
+      window.history.replaceState(
+        {},
+        "",
+        window.location.pathname
+      );
     }
   }, []);
 
@@ -171,7 +187,9 @@ export default function AuthExperience({
     setError("");
 
     try {
-      const r = await api.post("/api/auth/forgot-password", { email });
+      const r = await api.post("/api/auth/forgot-password", {
+        email,
+      });
       setNotice(r.data.message);
     } catch (err: any) {
       setError(
@@ -240,9 +258,15 @@ export default function AuthExperience({
             type="button"
             className="password-toggle"
             onClick={() => setShowPassword(!showPassword)}
-            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-label={
+              showPassword ? "Hide password" : "Show password"
+            }
           >
-            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            {showPassword ? (
+              <EyeOff size={16} />
+            ) : (
+              <Eye size={16} />
+            )}
           </button>
         )}
       </div>
@@ -271,9 +295,15 @@ export default function AuthExperience({
         type="button"
         className="password-toggle"
         onClick={() => setShowPassword(!showPassword)}
-        aria-label={showPassword ? "Hide password" : "Show password"}
+        aria-label={
+          showPassword ? "Hide password" : "Show password"
+        }
       >
-        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+        {showPassword ? (
+          <EyeOff size={16} />
+        ) : (
+          <Eye size={16} />
+        )}
       </button>
     </div>
   );
@@ -312,7 +342,9 @@ export default function AuthExperience({
   return (
     <div
       className={`${light ? "auth-root light" : "auth-root"} ${
-        page === "welcome" ? "auth-welcome-theme" : "auth-login-theme"
+        page === "welcome"
+          ? "auth-welcome-theme"
+          : "auth-login-theme"
       }`}
     >
       <div className="auth-noise" />
@@ -341,7 +373,7 @@ export default function AuthExperience({
             onClick={onTheme}
             aria-label="Toggle theme"
           >
-            {light ? "◐" : "☼"}
+            {light ? "â—" : "â˜¼"}
           </button>
         </div>
       </header>
@@ -353,7 +385,11 @@ export default function AuthExperience({
             className="auth-welcome"
             initial={{ opacity: 0, filter: "blur(12px)" }}
             animate={{ opacity: 1, filter: "blur(0px)" }}
-            exit={{ opacity: 0, scale: 0.96, filter: "blur(10px)" }}
+            exit={{
+              opacity: 0,
+              scale: 0.96,
+              filter: "blur(10px)",
+            }}
             transition={{ duration: 0.55 }}
           >
             <section className="welcome-copy">
@@ -381,9 +417,10 @@ export default function AuthExperience({
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.55 }}
               >
-                One connected intelligence layer for electricity, water, fuel
-                and process performance. Detect abnormal patterns, investigate
-                the evidence and verify every improvement.
+                One connected intelligence layer for electricity,
+                water, fuel and process performance. Detect abnormal
+                patterns, investigate the evidence and verify every
+                improvement.
               </motion.p>
 
               <motion.div
@@ -392,7 +429,10 @@ export default function AuthExperience({
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.7 }}
               >
-                <button className="primary cta" onClick={() => go("login")}>
+                <button
+                  className="primary cta"
+                  onClick={() => go("login")}
+                >
                   Enter the command centre <ArrowRight size={17} />
                 </button>
 
@@ -467,7 +507,7 @@ export default function AuthExperience({
               animate={{ opacity: 1 }}
               transition={{ delay: 1 }}
             >
-              PS10 · Q010
+              PS10 Â· Q010
               <span>
                 SEE THE WASTE. FIND THE CAUSE. PROVE THE IMPROVEMENT.
               </span>
@@ -480,7 +520,10 @@ export default function AuthExperience({
             initial={{ opacity: 0, x: 35, filter: "blur(8px)" }}
             animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
             exit={{ opacity: 0, x: -25, filter: "blur(8px)" }}
-            transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
+            transition={{
+              duration: 0.45,
+              ease: [0.2, 0.8, 0.2, 1],
+            }}
           >
             <section className="login-story">
               <button className="back-link" onClick={back}>
@@ -493,7 +536,7 @@ export default function AuthExperience({
                 </div>
 
                 <div className="eyebrow mint">
-                  IDENTITY · TRUST · RESOURCE INTELLIGENCE
+                  IDENTITY Â· TRUST Â· RESOURCE INTELLIGENCE
                 </div>
 
                 <h1>
@@ -506,8 +549,8 @@ export default function AuthExperience({
 
                 <p>
                   PRAVAHA NEXUS brings industrial resource signals,
-                  evidence-led investigation and accountable improvement into
-                  one secure command centre.
+                  evidence-led investigation and accountable improvement
+                  into one secure command centre.
                 </p>
 
                 <div className="login-assurance">
@@ -570,14 +613,16 @@ export default function AuthExperience({
                   <p>{panelTitle[page].desc}</p>
                 </div>
 
-                {page === "verify" ? (
+                {page === "verify" && (
                   <div className="login-help">
-                    <span className="auth-spinner" />
-                    Validating your verification link…
+                    <LoadingIndicator
+                      size="md"
+                      label="Validating your verification link"
+                    />
                   </div>
-                ) : null}
+                )}
 
-                {page === "login" ? (
+                {page === "login" && (
                   <form onSubmit={submitLogin} className="login-form">
                     {field("WORK EMAIL", <Mail size={16} />, {
                       type: "email",
@@ -603,7 +648,9 @@ export default function AuthExperience({
                         <input
                           type="checkbox"
                           checked={remember}
-                          onChange={(e) => setRemember(e.target.checked)}
+                          onChange={(e) =>
+                            setRemember(e.target.checked)
+                          }
                         />
                         Keep me signed in
                       </label>
@@ -629,10 +676,10 @@ export default function AuthExperience({
                       disabled={busy}
                     >
                       {busy ? (
-                        <>
-                          <span className="auth-spinner" />
-                          Authenticating…
-                        </>
+                        <LoadingIndicator
+                          size="sm"
+                          label="Authenticating"
+                        />
                       ) : (
                         <>
                           Sign in to workspace <ArrowRight size={16} />
@@ -642,14 +689,17 @@ export default function AuthExperience({
 
                     <div className="auth-switch">
                       New to PRAVAHA?{" "}
-                      <button type="button" onClick={() => go("signup")}>
+                      <button
+                        type="button"
+                        onClick={() => go("signup")}
+                      >
                         Create your account <ArrowRight size={14} />
                       </button>
                     </div>
                   </form>
-                ) : null}
+                )}
 
-                {page === "signup" ? (
+                {page === "signup" && (
                   <form onSubmit={submitSignup} className="login-form">
                     {field("FULL NAME", <UserRound size={16} />, {
                       type: "text",
@@ -694,21 +744,26 @@ export default function AuthExperience({
                     <div className="login-help">
                       <ShieldCheck size={15} />
                       <span>
-                        Your account is ready to use after registration. An administrator can grant additional access when needed.
+                        Your account is ready to use after registration.
+                        An administrator can grant additional access
+                        when needed.
                       </span>
                     </div>
 
-                    {error && <div className="auth-error">{error}</div>}
+                    {error && (
+                      <div className="auth-error">{error}</div>
+                    )}
 
                     <button
                       className="primary login-submit"
+                      type="submit"
                       disabled={busy}
                     >
                       {busy ? (
-                        <>
-                          <span className="auth-spinner" />
-                          Creating account…
-                        </>
+                        <LoadingIndicator
+                          size="sm"
+                          label="Creating account"
+                        />
                       ) : (
                         <>
                           Create account <ArrowRight size={16} />
@@ -718,14 +773,17 @@ export default function AuthExperience({
 
                     <div className="auth-switch">
                       Already registered?{" "}
-                      <button type="button" onClick={() => go("login")}>
+                      <button
+                        type="button"
+                        onClick={() => go("login")}
+                      >
                         Sign in
                       </button>
                     </div>
                   </form>
-                ) : null}
+                )}
 
-                {page === "forgot" ? (
+                {page === "forgot" && (
                   <form onSubmit={submitForgot} className="login-form">
                     {field("ACCOUNT EMAIL", <Mail size={16} />, {
                       type: "email",
@@ -736,7 +794,9 @@ export default function AuthExperience({
                       required: true,
                     })}
 
-                    {error && <div className="auth-error">{error}</div>}
+                    {error && (
+                      <div className="auth-error">{error}</div>
+                    )}
 
                     {notice && (
                       <div className="auth-success">
@@ -747,13 +807,14 @@ export default function AuthExperience({
 
                     <button
                       className="primary login-submit"
+                      type="submit"
                       disabled={busy}
                     >
                       {busy ? (
-                        <>
-                          <span className="auth-spinner" />
-                          Sending secure link…
-                        </>
+                        <LoadingIndicator
+                          size="sm"
+                          label="Sending secure link"
+                        />
                       ) : (
                         <>
                           Send recovery link <ArrowRight size={16} />
@@ -762,14 +823,17 @@ export default function AuthExperience({
                     </button>
 
                     <div className="auth-switch">
-                      <button type="button" onClick={() => go("login")}>
+                      <button
+                        type="button"
+                        onClick={() => go("login")}
+                      >
                         Return to sign in
                       </button>
                     </div>
                   </form>
-                ) : null}
+                )}
 
-                {page === "reset" ? (
+                {page === "reset" && (
                   <form onSubmit={submitReset} className="login-form">
                     <label>
                       NEW PASSWORD
@@ -791,17 +855,20 @@ export default function AuthExperience({
                       )}
                     </label>
 
-                    {error && <div className="auth-error">{error}</div>}
+                    {error && (
+                      <div className="auth-error">{error}</div>
+                    )}
 
                     <button
                       className="primary login-submit"
+                      type="submit"
                       disabled={busy}
                     >
                       {busy ? (
-                        <>
-                          <span className="auth-spinner" />
-                          Updating password…
-                        </>
+                        <LoadingIndicator
+                          size="sm"
+                          label="Updating password"
+                        />
                       ) : (
                         <>
                           Update password <ArrowRight size={16} />
@@ -810,22 +877,25 @@ export default function AuthExperience({
                     </button>
 
                     <div className="auth-switch">
-                      <button type="button" onClick={() => go("login")}>
+                      <button
+                        type="button"
+                        onClick={() => go("login")}
+                      >
                         Return to sign in
                       </button>
                     </div>
                   </form>
-                ) : null}
+                )}
 
-                {notice && page === "login" ? (
+                {notice && page === "login" && (
                   <div className="auth-success">
                     <CheckCircle2 size={16} />
                     {notice}
                   </div>
-                ) : null}
+                )}
 
                 <div className="login-panel-foot">
-                  SECURE IDENTITY · EMAIL VERIFICATION · SESSION PROTECTION
+                  SECURE IDENTITY Â· EMAIL VERIFICATION Â· SESSION PROTECTION
                 </div>
               </motion.div>
             </section>

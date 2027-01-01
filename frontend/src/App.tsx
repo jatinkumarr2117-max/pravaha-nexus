@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import AuthExperience from "./AuthExperience";
+import LoadingIndicator from "./LoadingIndicator";
 import { AnimatePresence, motion } from "framer-motion";
 import axios from "axios";
 import {
@@ -112,6 +113,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [verification, setVerification] = useState<any>(null);
   const [verifying, setVerifying] = useState(false);
   const [query, setQuery] = useState("");
+  const [simulating, setSimulating] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [loadingRecommendations, setLoadingRecommendations] = useState(false);
 
   const refresh = async () => {
     setBusy(true);
@@ -313,7 +317,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
           <span>
             <b>Plant workspace</b>
-            <small>PS10 · Q010</small>
+            <small>PS10 Â· Q010</small>
           </span>
 
           <ChevronDown size={15} />
@@ -370,7 +374,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               <small>{data?.source || "Waiting for data source"}</small>
             </span>
 
-            <span className="nx-connection-menu">•••</span>
+            <span className="nx-connection-menu">â€¢â€¢â€¢</span>
           </div>
         </div>
       </aside>
@@ -471,7 +475,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                     {tab === "Overview" ? (
                       <>
                         Good to see you.{" "}
-                        <span>Here’s your plant pulse.</span>
+                        <span>Hereâ€™s your plant pulse.</span>
                       </>
                     ) : (
                       tab
@@ -514,7 +518,15 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 </div>
               )}
 
-              {!data ? (
+              {!data && busy ? (
+                <div className="nx-loading-dashboard">
+                  <LoadingIndicator
+                    size="large"
+                    label="Connecting to plant intelligence"
+                    detail="Retrieving analytics and resource signals"
+                  />
+                </div>
+              ) : !data ? (
                 <section className="nx-connect-card">
                   <div className="nx-connect-visual">
                     <div className="nx-connect-ring ring-one" />
@@ -541,11 +553,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                     onClick={() => void loadDemo()}
                     disabled={busy}
                   >
-                    {busy ? "Connecting…" : "Load 30-day demo data"}
+                    {busy ? "Connectingâ€¦" : "Load 30-day demo data"}
                     <ArrowRight size={16} />
                   </button>
 
-                  <small>Demo data only · No equipment control</small>
+                  <small>Demo data only Â· No equipment control</small>
                 </section>
               ) : (
                 <>
@@ -571,7 +583,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
                           <p>
                             One connected view of electricity, water, fuel
-                            and process efficiency — built to turn operational
+                            and process efficiency â€” built to turn operational
                             signals into informed action.
                           </p>
 
@@ -586,7 +598,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
                             <span>
                               <ShieldCheck size={15} />
-                              Evidence-led · Engineer controlled
+                              Evidence-led Â· Engineer controlled
                             </span>
                           </div>
                         </div>
@@ -742,7 +754,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
                           <div className="nx-footnote">
                             <ShieldCheck size={15} />
-                            Cost uses an illustrative tariff of ₹8/kWh.
+                            Cost uses an illustrative tariff of â‚¹8/kWh.
                             Update to your site's tariff before business use.
                           </div>
                         </div>
@@ -835,7 +847,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                           disabled={investigating}
                         >
                           {investigating
-                            ? "Investigating…"
+                            ? "Investigatingâ€¦"
                             : "Run investigation"}
                           <BrainCircuit size={16} />
                         </button>
@@ -925,7 +937,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                               <div className="nx-recommendation-body">
                                 <div className="nx-hypothesis-head">
                                   <b>
-                                    {item.machine} · {item.signal}
+                                    {item.machine} Â· {item.signal}
                                   </b>
                                   <span>{item.priority} priority</span>
                                 </div>
@@ -1007,7 +1019,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       {baseline && (
                         <div className="nx-result-summary">
                           <CheckCircle2 size={17} />
-                          Baseline saved: {baseline.label} ·{" "}
+                          Baseline saved: {baseline.label} Â·{" "}
                           {number(baseline.rows)} readings
                         </div>
                       )}
@@ -1040,12 +1052,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                                       <b>{key.replaceAll("_", " ")}</b>
                                     </td>
 
-                                    <td>{value.baseline ?? "—"}</td>
-                                    <td>{value.current ?? "—"}</td>
+                                    <td>{value.baseline ?? "â€”"}</td>
+                                    <td>{value.current ?? "â€”"}</td>
 
                                     <td>
                                       {value.reduction_percent === null
-                                        ? "—"
+                                        ? "â€”"
                                         : value.reduction_percent + "%"}
                                     </td>
                                   </tr>
@@ -1171,7 +1183,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
               <footer className="nx-footer">
                 <span>
-                  PRAVAHA NEXUS <i>·</i> INDUSTRIAL RESOURCE INTELLIGENCE
+                  PRAVAHA NEXUS <i>Â·</i> INDUSTRIAL RESOURCE INTELLIGENCE
                 </span>
 
                 <span>
@@ -1497,7 +1509,7 @@ function MachineTable({ machines }: { machines: any[] }) {
               </td>
 
               <td>{number(m.production_output)}</td>
-              <td>{m.sec_kwh_per_unit ?? "—"}</td>
+              <td>{m.sec_kwh_per_unit ?? "â€”"}</td>
             </tr>
           ))}
         </tbody>

@@ -2333,7 +2333,7 @@ select:focus-visible {
 }
 
 /* =========================================
-   PRAVAHA NEXUS — GLASS LOGIN EXPERIENCE
+   PRAVAHA NEXUS Ã¢â‚¬â€ GLASS LOGIN EXPERIENCE
 ========================================= */
 
 .auth-root {
@@ -2507,5 +2507,271 @@ select:focus-visible {
   .auth-root::before,
   .auth-root::after {
     animation: none !important;
+  }
+}
+
+
+/* =========================================================
+   PRAVAHA NEXUS Ã¢â‚¬â€ INTELLIGENT LOADING SYSTEM
+   ========================================================= */
+
+.nx-loading-indicator {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 17px 20px;
+  border: 1px solid rgba(16, 143, 112, .16);
+  border-radius: 17px;
+  background: linear-gradient(135deg, #ffffff, #f1faf6);
+  box-shadow: 0 12px 35px rgba(20, 75, 55, .07);
+}
+
+.nx-loading-orbit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 43px;
+  height: 43px;
+  border: 2px solid rgba(13, 151, 117, .16);
+  border-top-color: #079b79;
+  border-right-color: #079b79;
+  border-radius: 50%;
+}
+
+.nx-loading-orbit-dot {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0ca982;
+  box-shadow: 0 0 12px #0ca98280;
+}
+
+.nx-loading-orbit-dot.second {
+  top: auto;
+  right: -3px;
+  bottom: 5px;
+  left: auto;
+  width: 5px;
+  height: 5px;
+  background: #9acb54;
+}
+
+.nx-loading-core {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  margin-left: -54px;
+  color: #087d64;
+  pointer-events: none;
+}
+
+.nx-loading-core svg {
+  width: 18px;
+  height: 18px;
+}
+
+.nx-loading-copy {
+  display: grid;
+  gap: 5px;
+  min-width: 130px;
+}
+
+.nx-loading-copy strong {
+  color: #183b30;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -.1px;
+}
+
+.nx-loading-copy > span {
+  color: #81948b;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.nx-loading-progress {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: 190px;
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 20px;
+  background: #dcece5;
+}
+
+.nx-loading-progress > span {
+  display: block;
+  width: 45%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #0a9879, #9acb54);
+}
+
+.nx-loading-small {
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.nx-loading-small .nx-loading-orbit {
+  width: 27px;
+  height: 27px;
+}
+
+.nx-loading-small .nx-loading-core {
+  width: 19px;
+  height: 19px;
+  margin-left: -37px;
+}
+
+.nx-loading-small .nx-loading-core svg {
+  width: 12px;
+  height: 12px;
+}
+
+.nx-loading-small .nx-loading-copy strong {
+  font-size: 11px;
+}
+
+.nx-loading-medium .nx-loading-orbit {
+  width: 43px;
+  height: 43px;
+}
+
+.nx-loading-large {
+  padding: 24px 27px;
+}
+
+.nx-loading-large .nx-loading-orbit {
+  width: 57px;
+  height: 57px;
+}
+
+.nx-loading-large .nx-loading-core {
+  width: 41px;
+  height: 41px;
+  margin-left: -70px;
+}
+
+.nx-loading-large .nx-loading-core svg {
+  width: 23px;
+  height: 23px;
+}
+
+.nx-loading-large .nx-loading-copy strong {
+  font-size: 14px;
+}
+
+.nx-loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: 30px clamp(22px, 6vw, 85px);
+  color: #183b30;
+  background:
+    radial-gradient(ellipse at 50% 45%, #d9f0df 0%, transparent 42%),
+    linear-gradient(135deg, #f7faf2, #edf5eb);
+}
+
+.nx-loading-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.nx-loading-brand > span {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  border: 1px solid #c5ddc7;
+  border-radius: 14px;
+  color: #287b4e;
+  background: #ffffffb8;
+}
+
+.nx-loading-brand > div {
+  display: grid;
+  gap: 4px;
+}
+
+.nx-loading-brand b {
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+
+.nx-loading-brand i {
+  color: #7a9e49;
+  font-style: normal;
+}
+
+.nx-loading-brand small {
+  color: #819487;
+  font-size: 8px;
+  letter-spacing: 1.4px;
+}
+
+.nx-loading-screen-center {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 20px;
+}
+
+.nx-loading-screen-center .nx-loading-indicator {
+  min-width: min(360px, 90vw);
+  padding: 24px;
+}
+
+.nx-loading-caption {
+  color: #829589;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-align: center;
+}
+
+.nx-loading-dashboard {
+  display: flex;
+  justify-content: center;
+  padding: 65px 20px;
+}
+
+.nx-loading-dashboard .nx-loading-indicator {
+  min-width: min(390px, 100%);
+}
+
+@media (max-width: 600px) {
+  .nx-loading-indicator {
+    gap: 12px;
+    padding: 13px;
+  }
+
+  .nx-loading-screen {
+    padding: 22px 18px;
+  }
+
+  .nx-loading-caption {
+    font-size: 8px;
+    letter-spacing: 1.2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-loading-indicator *,
+  .nx-loading-screen * {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
   }
 }
