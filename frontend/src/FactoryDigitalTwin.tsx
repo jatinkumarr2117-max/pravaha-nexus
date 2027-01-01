@@ -376,8 +376,8 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       controls.dispose();
       scene.traverse(object => {
-        if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Sprite)) return;
-        if (object instanceof THREE.Mesh) object.geometry.dispose();
+        if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Sprite) && !(object instanceof THREE.Line)) return;
+        if (object instanceof THREE.Mesh || object instanceof THREE.Line) object.geometry.dispose();
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.forEach(material => {
           const map = (material as THREE.Material & { map?: THREE.Texture }).map;
