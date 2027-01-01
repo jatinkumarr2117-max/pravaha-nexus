@@ -153,11 +153,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   }, []);
 
   const loadRecommendations = async () => {
+    setLoadingRecommendations(true);
+    setError("");
+
     try {
       const r = await api.get("/api/recommendations");
       setRecommendationItems(r.data.items || []);
     } catch {
       setError("Could not load recommendations.");
+    } finally {
+      setLoadingRecommendations(false);
     }
   };
 
@@ -222,6 +227,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   };
 
   const runSimulation = async () => {
+    setSimulating(true);
     setError("");
 
     try {
@@ -238,13 +244,19 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       );
 
       setSimulation(r.data);
+      setNotice("Scenario calculation completed.");
     } catch {
       setError("The scenario could not be calculated.");
+    } finally {
+      setSimulating(false);
     }
   };
 
   const upload = async (file?: File) => {
     if (!file) return;
+
+    setUploading(true);
+    setError("");
 
     const form = new FormData();
     form.append("file", file);
@@ -258,6 +270,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         e?.response?.data?.detail?.errors?.join(" ") ||
         "Upload failed. Check the required columns and file format."
       );
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -275,8 +289,166 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
   const current = nav.find(n => n.label === tab)!;
 
+  const loadingLabel =
+    uploading ? "Importing factory data" :
+    simulating ? "Generating your scenario" :
+    investigating ? "Investigating machine signals" :
+    verifying ? "Verifying resource performance" :
+    loadingRecommendations ? "Preparing recommendations" :
+    busy ? "Connecting to plant intelligence" :
+    "";
+
+  const loadingDetail =
+    uploading ? "Validating and processing your uploaded readings" :
+    simulating ? "Calculating projected electricity, water and fuel savings" :
+    investigating ? "Examining machine readings and possible root causes" :
+    verifying ? "Comparing the active dataset against your baseline" :
+    loadingRecommendations ? "Finding evidence-linked efficiency opportunities" :
+    busy ? "Retrieving your plant analytics and resource signals" :
+    "";
+
   return (
     <div className="nx-shell">
+      <AnimatePresence>
+        {!!loadingLabel && (
+          <motion.div
+            className="nx-global-loading"
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 100000,
+              display: "grid",
+              placeItems: "center",
+              background: "rgba(5, 15, 24, 0.42)",
+              backdropFilter: "blur(18px) saturate(150%)",
+              WebkitBackdropFilter: "blur(18px) saturate(150%)"
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.82, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 12 }}
+              transition={{ type: "spring", stiffness: 180, damping: 20 }}
+              style={{
+                width: "min(360px, calc(100vw - 40px))",
+                padding: "38px 28px",
+                borderRadius: 28,
+                textAlign: "center",
+                color: "#f4fbf8",
+                background: "linear-gradient(145deg, rgba(255,255,255,.15), rgba(255,255,255,.055))",
+                border: "1px solid rgba(255,255,255,.23)",
+                boxShadow: "0 25px 90px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.2)"
+              }}
+            >
+              <div style={{
+                position: "relative",
+                width: 116,
+                height: 116,
+                margin: "0 auto 25px",
+                display: "grid",
+                placeItems: "center"
+              }}>
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+                  style={{
+                    position: "absolute",
+                    inset: 2,
+                    borderRadius: "50%",
+                    border: "2px solid transparent",
+                    borderTopColor: "#63e6c1",
+                    borderRightColor: "rgba(99,230,193,.35)"
+                  }}
+                />
+                <motion.div
+                  animate={{ rotate: -360 }}
+                  transition={{ duration: 5, repeat: Infinity, ease: "linear" }}
+                  style={{
+                    position: "absolute",
+                    inset: 13,
+                    borderRadius: "50%",
+                    border: "2px dashed rgba(255,255,255,.48)"
+                  }}
+                />
+                <motion.div
+                  animate={{ scale: [1, 1.13, 1], opacity: [.75, 1, .75] }}
+                  transition={{ duration: 1.7, repeat: Infinity, ease: "easeInOut" }}
+                  style={{
+                    width: 62,
+                    height: 62,
+                    display: "grid",
+                    placeItems: "center",
+                    borderRadius: "50%",
+                    color: "#082d27",
+                    background: "linear-gradient(145deg, #a1f5dc, #36cba4)",
+                    boxShadow: "0 0 35px rgba(54,203,164,.55)"
+                  }}
+                >
+                  <Activity size={30} strokeWidth={2.3} />
+                </motion.div>
+              </div>
+
+              <div style={{
+                fontSize: 10,
+                fontWeight: 800,
+                letterSpacing: "2.5px",
+                color: "#8cebd0",
+                marginBottom: 11
+              }}>
+                PRAVAHA NEXUS
+              </div>
+
+              <motion.h2
+                key={loadingLabel}
+                initial={{ opacity: 0, y: 7 }}
+                animate={{ opacity: 1, y: 0 }}
+                style={{
+                  margin: "0 0 10px",
+                  fontSize: 21,
+                  fontWeight: 700,
+                  letterSpacing: "-.5px"
+                }}
+              >
+                {loadingLabel}
+              </motion.h2>
+
+              <p style={{
+                margin: 0,
+                fontSize: 13,
+                lineHeight: 1.65,
+                color: "rgba(240,250,246,.72)"
+              }}>
+                {loadingDetail}
+              </p>
+
+              <div style={{
+                height: 3,
+                overflow: "hidden",
+                borderRadius: 10,
+                background: "rgba(255,255,255,.13)",
+                marginTop: 25
+              }}>
+                <motion.div
+                  animate={{ x: ["-100%", "250%"] }}
+                  transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+                  style={{
+                    width: "40%",
+                    height: "100%",
+                    borderRadius: 10,
+                    background: "linear-gradient(90deg, #39cda5, #b2ffe9)"
+                  }}
+                />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {mobileMenu && (
           <motion.button
@@ -918,8 +1090,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       <button
                         className="nx-primary"
                         onClick={() => void loadRecommendations()}
+                        disabled={loadingRecommendations}
                       >
-                        Refresh recommendations
+                        {loadingRecommendations ? "Loading recommendations…" : "Refresh recommendations"}
                         <RefreshCw size={15} />
                       </button>
 
@@ -965,7 +1138,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                           <Leaf size={25} />
                           <b>Your action list is ready to generate.</b>
                           <span>
-                            Refresh recommendations to load evidence-linked
+                            {loadingRecommendations ? "Loading recommendations…" : "Refresh recommendations"} to load evidence-linked
                             opportunities from the backend.
                           </span>
                         </div>
@@ -1138,8 +1311,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       <button
                         className="nx-primary"
                         onClick={() => void runSimulation()}
+                        disabled={simulating}
                       >
-                        Calculate scenario
+                        {simulating ? "Calculating scenario…" : "Calculate scenario"}
                         <ArrowUpRight size={16} />
                       </button>
 

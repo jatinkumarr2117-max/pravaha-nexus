@@ -347,6 +347,139 @@ export default function AuthExperience({
           : "auth-login-theme"
       }`}
     >
+      <AnimatePresence>
+        {busy && (
+          <motion.div
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 100000,
+              display: "grid",
+              placeItems: "center",
+              background: "rgba(5, 13, 23, .48)",
+              backdropFilter: "blur(20px) saturate(150%)",
+              WebkitBackdropFilter: "blur(20px) saturate(150%)"
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: .82, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: .92 }}
+              transition={{ type: "spring", stiffness: 180, damping: 20 }}
+              style={{
+                width: "min(370px, calc(100vw - 36px))",
+                padding: "40px 30px",
+                borderRadius: 28,
+                textAlign: "center",
+                color: "#f4fbf8",
+                background: "linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.055))",
+                border: "1px solid rgba(255,255,255,.24)",
+                boxShadow: "0 25px 90px rgba(0,0,0,.4)"
+              }}
+            >
+              <div style={{
+                position: "relative",
+                width: 120,
+                height: 120,
+                margin: "0 auto 25px",
+                display: "grid",
+                placeItems: "center"
+              }}>
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 2.8, repeat: Infinity, ease: "linear" }}
+                  style={{
+                    position: "absolute",
+                    inset: 1,
+                    borderRadius: "50%",
+                    border: "2px solid transparent",
+                    borderTopColor: "#65e9c2",
+                    borderRightColor: "rgba(101,233,194,.35)"
+                  }}
+                />
+                <motion.div
+                  animate={{ rotate: -360 }}
+                  transition={{ duration: 4.5, repeat: Infinity, ease: "linear" }}
+                  style={{
+                    position: "absolute",
+                    inset: 13,
+                    borderRadius: "50%",
+                    border: "2px dashed rgba(255,255,255,.5)"
+                  }}
+                />
+                <motion.div
+                  animate={{ scale: [1, 1.14, 1], opacity: [.8, 1, .8] }}
+                  transition={{ duration: 1.6, repeat: Infinity }}
+                  style={{
+                    width: 65,
+                    height: 65,
+                    display: "grid",
+                    placeItems: "center",
+                    borderRadius: "50%",
+                    color: "#082d27",
+                    background: "linear-gradient(145deg, #a1f5dc, #36cba4)",
+                    boxShadow: "0 0 38px rgba(54,203,164,.6)"
+                  }}
+                >
+                  <Activity size={32} strokeWidth={2.3} />
+                </motion.div>
+              </div>
+
+              <div style={{
+                fontSize: 10,
+                fontWeight: 800,
+                letterSpacing: "2.5px",
+                color: "#8cebd0",
+                marginBottom: 11
+              }}>
+                PRAVAHA NEXUS
+              </div>
+
+              <h2 style={{ margin: "0 0 10px", fontSize: 21 }}>
+                {page === "login" ? "Securing your workspace" :
+                 page === "signup" ? "Creating your account" :
+                 page === "forgot" ? "Preparing account recovery" :
+                 page === "reset" ? "Updating your credentials" :
+                 "Verifying your identity"}
+              </h2>
+
+              <p style={{
+                margin: 0,
+                fontSize: 13,
+                lineHeight: 1.65,
+                color: "rgba(240,250,246,.74)"
+              }}>
+                Please wait while PRAVAHA securely processes your request.
+              </p>
+
+              <div style={{
+                height: 3,
+                overflow: "hidden",
+                borderRadius: 10,
+                background: "rgba(255,255,255,.13)",
+                marginTop: 25
+              }}>
+                <motion.div
+                  animate={{ x: ["-100%", "250%"] }}
+                  transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+                  style={{
+                    width: "40%",
+                    height: "100%",
+                    borderRadius: 10,
+                    background: "linear-gradient(90deg, #39cda5, #b2ffe9)"
+                  }}
+                />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="auth-noise" />
       <div className="auth-glow auth-glow-a" />
       <div className="auth-glow auth-glow-b" />

@@ -2775,3 +2775,161 @@ select:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* =====================================================
+   PRAVAHA NEXUS — FULL SCREEN GLASS LOADING EXPERIENCE
+   ===================================================== */
+
+.nx-loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  place-items: center;
+  background: rgba(7, 17, 28, 0.38);
+  backdrop-filter: blur(17px) saturate(145%);
+  -webkit-backdrop-filter: blur(17px) saturate(145%);
+  isolation: isolate;
+  cursor: wait;
+}
+
+.nx-loading-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      circle at 50% 45%,
+      rgba(34, 211, 180, 0.13),
+      transparent 38%
+    ),
+    linear-gradient(
+      135deg,
+      rgba(9, 28, 43, 0.15),
+      rgba(8, 20, 35, 0.38)
+    );
+  pointer-events: none;
+}
+
+.nx-loading-screen-center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 25px;
+  width: min(90vw, 390px);
+  padding: 35px 25px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 30px;
+  background: rgba(255,255,255,.055);
+  box-shadow:
+    0 30px 100px rgba(0,0,0,.24),
+    inset 0 1px 0 rgba(255,255,255,.13);
+}
+
+.nx-loading-glass-orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 125px;
+  height: 125px;
+  border-radius: 50%;
+}
+
+.nx-orb-ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+
+.nx-orb-ring-one {
+  border-top-color: #45e2c4;
+  border-right-color: rgba(69,226,196,.5);
+}
+
+.nx-orb-ring-two {
+  inset: 10px;
+  border-bottom-color: #83e6d1;
+  border-left-color: rgba(131,230,209,.4);
+  transform: rotate(55deg);
+}
+
+.nx-orb-ring-three {
+  inset: 20px;
+  border-top-color: rgba(255,255,255,.85);
+  border-bottom-color: rgba(255,255,255,.25);
+}
+
+.nx-loading-orb-core {
+  display: grid;
+  place-items: center;
+  width: 74px;
+  height: 74px;
+  border: 1px solid rgba(255,255,255,.38);
+  border-radius: 24px;
+  color: #b9fff0;
+  background: linear-gradient(
+    145deg,
+    rgba(74,222,190,.25),
+    rgba(20,90,105,.35)
+  );
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+}
+
+.nx-loading-overlay-label {
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: .2px;
+  text-align: center;
+}
+
+.nx-loading-overlay-detail {
+  margin-top: -17px;
+  color: rgba(224,244,246,.68);
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.nx-loading-overlay-track {
+  position: relative;
+  overflow: hidden;
+  width: 155px;
+  height: 3px;
+  border-radius: 20px;
+  background: rgba(255,255,255,.16);
+}
+
+.nx-loading-overlay-track span {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg,#36cfae,#c0fff0);
+  box-shadow: 0 0 15px rgba(54,207,174,.8);
+}
+
+@media (max-width: 600px) {
+  .nx-loading-screen-center {
+    width: 88vw;
+    padding: 28px 18px;
+  }
+
+  .nx-loading-glass-orb {
+    width: 108px;
+    height: 108px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-loading-screen *,
+  .nx-loading-screen *::before {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
