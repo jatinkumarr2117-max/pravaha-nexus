@@ -100,13 +100,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState<Tab>(() => {
-    const slug = window.location.pathname.replace(/^\\//, "");
+    const slug = window.location.pathname.slice(1);
     return nav.find(item => item.label.toLowerCase().replaceAll(" ", "-") === slug)?.label || "Overview";
   });
   const [mobileMenu, setMobileMenu] = useState(false);
   useEffect(() => {
     const syncTab = () => {
-      const slug = window.location.pathname.replace(/^\\//, "");
+      const slug = window.location.pathname.slice(1);
       const next = nav.find(item => item.label.toLowerCase().replaceAll(" ", "-") === slug)?.label;
       if (next) setTab(next);
     };
