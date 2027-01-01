@@ -1797,6 +1797,7 @@ export default function App() {
 
   const navigate = (path: string) => {
     window.history.pushState({}, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
     setRoute(path);
   };
 
