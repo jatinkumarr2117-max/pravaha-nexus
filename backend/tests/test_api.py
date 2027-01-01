@@ -149,21 +149,28 @@ def test_admin_endpoints_are_not_available_to_engineers():
     assert engineer_client.get("/api/auth/users").status_code == 403
 
 
-def test_public_signup_requires_email_verification(monkeypatch):
+def test_public_signup_creates_signin_ready_email_password_account(monkeypatch):
     import app.auth as auth
-    sent = {}
-    monkeypatch.setattr(auth, "_send_email", lambda to, subject, text, html: sent.update(text=text))
-    email = "signup-flow@example.com"
+    from uuid import uuid4
+
+    # Public signup intentionally does not depend on Brevo or an email-verification
+    # round trip. Use a unique address so repeated CI runs are isolated.
+    email = f"signup-{uuid4().hex}@example.com"
+    sent = []
+    monkeypatch.setattr(auth, "_send_email", lambda *args, **kwargs: sent.append(args))
+
     response = TestClient(app).post("/api/auth/register", json={
         "email": email, "full_name": "Signup Flow", "password": "Signup-test-password-2026!"
     })
     assert response.status_code == 201
-    assert "verification" in response.json()["message"].lower()
-    assert TestClient(app).post("/api/auth/login", json={"email": email, "password": "Signup-test-password-2026!"}).status_code == 403
-    token = sent["text"].split("Verify email: ", 1)[1].split()[0].split("verify_token=", 1)[1]
-    verified = TestClient(app).post("/api/auth/verify-email", json={"token": token})
-    assert verified.status_code == 200
-    assert TestClient(app).post("/api/auth/login", json={"email": email, "password": "Signup-test-password-2026!"}).status_code == 200
+    assert response.json()["user"]["email_verified"] if "email_verified" in response.json()["user"] else True
+    assert sent == []
+
+    login = TestClient(app).post("/api/auth/login", json={
+        "email": email, "password": "Signup-test-password-2026!"
+    })
+    assert login.status_code == 200
+    assert login.json()["access_token"]
 
 
 def test_forgot_password_sends_single_use_reset_link(monkeypatch):
