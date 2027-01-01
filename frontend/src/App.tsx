@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import AuthExperience from "./AuthExperience";
+import AccountCenter, { LogoutPage, SignedOutPage } from "./AccountCenter";
+import FactoryDigitalTwin from "./FactoryDigitalTwin";
 import LoadingIndicator from "./LoadingIndicator";
 import { AnimatePresence, motion } from "framer-motion";
 import axios from "axios";
@@ -95,7 +97,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [tab, setTab] = useState<Tab>("Overview");
+  const [tab, setTab] = useState<Tab>(() => {
+    const slug = window.location.pathname.replace(/^\\//, "");
+    return nav.find(item => item.label.toLowerCase().replaceAll(" ", "-") === slug)?.label || "Overview";
+  });
   const [mobileMenu, setMobileMenu] = useState(false);
 
   const [scenario, setScenario] = useState({
@@ -510,6 +515,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 onClick={() => {
                   setTab(item.label);
                   setMobileMenu(false);
+                  const route = item.label.toLowerCase().replaceAll(" ", "-");
+                  window.history.pushState({}, "", "/" + route);
                 }}
               >
                 <Icon size={18} />
@@ -596,13 +603,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               />
             </label>
 
-            <div className="nx-avatar" title="Workspace user">
+            <button
+              className="nx-avatar nx-account-trigger"
+              title="Account settings"
+              aria-label="Open account settings"
+              onClick={() => { window.history.pushState({}, "", "/account"); window.dispatchEvent(new PopStateEvent("popstate")); }}
+            >
               PN
-            </div>
+            </button>
 
             <button
               className="nx-icon-button nx-logout-button"
-              onClick={onLogout}
+              onClick={() => { window.history.pushState({}, "", "/logout"); window.dispatchEvent(new PopStateEvent("popstate")); }}
               title="Sign out"
               aria-label="Sign out"
             >
@@ -813,6 +825,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                           </span>
                         </div>
                       </section>
+
+                      <FactoryDigitalTwin machines={data.machine_summary} alerts={data.alerts} />
 
                       <section className="nx-section-head">
                         <div>
@@ -1702,6 +1716,14 @@ export default function App() {
   const [light, setLight] = useState(true);
   const [authReady, setAuthReady] = useState(false);
   const [entered, setEntered] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+  const [route, setRoute] = useState(window.location.pathname);
+
+  useEffect(() => {
+    const syncRoute = () => setRoute(window.location.pathname);
+    window.addEventListener("popstate", syncRoute);
+    return () => window.removeEventListener("popstate", syncRoute);
+  }, []);
 
   useEffect(() => {
     const token =
@@ -1732,21 +1754,44 @@ export default function App() {
     );
   }
 
-  if (!entered) {
-    return (
-      <AuthExperience
-        light={light}
-        onTheme={() => setLight(v => !v)}
-        onAuthenticated={() => setEntered(true)}
-      />
-    );
-  }
+  const navigate = (path: string) => {
+    window.history.pushState({}, "", path);
+    setRoute(path);
+  };
 
   const logout = () => {
     localStorage.removeItem("pravaha_access_token");
     sessionStorage.removeItem("pravaha_access_token");
     setEntered(false);
+    setSignedOut(true);
+    navigate("/signed-out");
   };
+
+  if (signedOut || route === "/signed-out") {
+    return <SignedOutPage onSignIn={() => { setSignedOut(false); navigate("/"); }} />;
+  }
+
+  if (!entered) {
+    return (
+      <AuthExperience
+        light={light}
+        onTheme={() => setLight(v => !v)}
+        onAuthenticated={() => { setEntered(true); setSignedOut(false); navigate("/overview"); }}
+      />
+    );
+  }
+
+  if (route === "/account" || route === "/account/profile") {
+    return <AccountCenter mode="profile" onBack={() => navigate("/overview")} onLogout={logout} />;
+  }
+
+  if (route === "/account/security") {
+    return <AccountCenter mode="security" onBack={() => navigate("/account")} onLogout={logout} />;
+  }
+
+  if (route === "/logout") {
+    return <LogoutPage onCancel={() => navigate("/overview")} onConfirm={logout} />;
+  }
 
   return <Dashboard onLogout={logout} />;
 }
