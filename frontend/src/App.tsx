@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import AuthExperience from "./AuthExperience";
+import AccountCenter, { LogoutPage, SignedOutPage } from "./AccountCenter";
+import FactoryDigitalTwin from "./FactoryDigitalTwin";
 import LoadingIndicator from "./LoadingIndicator";
 import { AnimatePresence, motion } from "framer-motion";
 import axios from "axios";
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3,
   BrainCircuit, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Command,
-  Factory, FileUp, Flame, Gauge, Leaf, Menu, RefreshCw, Search, Settings2,
+  Factory, FileUp, Flame, Gauge, Leaf, Menu, RefreshCw, Search, Settings2, Database,
   ShieldCheck, Sparkles, TrendingDown, Waves, X, Zap, LogOut
 } from "lucide-react";
 import {
@@ -16,7 +18,7 @@ import {
 import "./nexus-refresh.css";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
+  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8001"
 });
 
 api.interceptors.request.use(config => {
@@ -66,7 +68,8 @@ type Tab =
   | "AI Detective"
   | "Recommendations"
   | "Verification"
-  | "What-if Lab";
+  | "What-if Lab"
+  | "Data";
 
 const nav: { label: Tab; icon: any; hint: string }[] = [
   { label: "Overview", icon: Gauge, hint: "Your plant at a glance" },
@@ -76,6 +79,7 @@ const nav: { label: Tab; icon: any; hint: string }[] = [
   { label: "Recommendations", icon: Leaf, hint: "Prioritised actions" },
   { label: "Verification", icon: ShieldCheck, hint: "Measure improvements" },
   { label: "What-if Lab", icon: Settings2, hint: "Explore scenarios" },
+  { label: "Data", icon: Database, hint: "Import and manage factory readings" },
 ];
 
 const money = (n: number) =>
@@ -95,8 +99,21 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [tab, setTab] = useState<Tab>("Overview");
+  const [tab, setTab] = useState<Tab>(() => {
+    const slug = window.location.pathname.slice(1);
+    return nav.find(item => item.label.toLowerCase().replace(/ /g, "-") === slug)?.label || "Overview";
+  });
   const [mobileMenu, setMobileMenu] = useState(false);
+  useEffect(() => {
+    const syncTab = () => {
+      const slug = window.location.pathname.slice(1);
+      const next = nav.find(item => item.label.toLowerCase().replace(/ /g, "-") === slug)?.label;
+      if (next) setTab(next);
+    };
+    window.addEventListener("popstate", syncTab);
+    return () => window.removeEventListener("popstate", syncTab);
+  }, []);
+
 
   const [scenario, setScenario] = useState({
     electricity: 10,
@@ -510,6 +527,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 onClick={() => {
                   setTab(item.label);
                   setMobileMenu(false);
+                  const route = item.label.toLowerCase().replace(/ /g, "-");
+                  window.history.pushState({}, "", "/" + route);
                 }}
               >
                 <Icon size={18} />
@@ -596,13 +615,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               />
             </label>
 
-            <div className="nx-avatar" title="Workspace user">
+            <button
+              className="nx-avatar nx-account-trigger"
+              title="Account settings"
+              aria-label="Open account settings"
+              onClick={() => { window.history.pushState({}, "", "/account"); window.dispatchEvent(new PopStateEvent("popstate")); }}
+            >
               PN
-            </div>
+            </button>
 
             <button
               className="nx-icon-button nx-logout-button"
-              onClick={onLogout}
+              onClick={() => { window.history.pushState({}, "", "/logout"); window.dispatchEvent(new PopStateEvent("popstate")); }}
               title="Sign out"
               aria-label="Sign out"
             >
@@ -814,6 +838,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                         </div>
                       </section>
 
+                      <FactoryDigitalTwin machines={data.machine_summary} alerts={data.alerts} />
+
                       <section className="nx-section-head">
                         <div>
                           <div className="nx-kicker">
@@ -932,6 +958,35 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                         </div>
                       </section>
                     </>
+                  )}
+
+                  {tab === "Data" && (
+                    <section className="nx-panel nx-workbench nx-data-page">
+                      <div className="nx-workbench-intro">
+                        <div className="nx-feature-icon verify"><Database size={22}/></div>
+                        <div>
+                          <div className="nx-kicker">DATA OPERATIONS / INGESTION</div>
+                          <h2>Bring your factory readings into the workspace.</h2>
+                          <p>Upload a CSV or Excel workbook with the required machine-level readings. The backend validates the columns and values before replacing the active dataset.</p>
+                        </div>
+                      </div>
+                      <div className="nx-data-upload-card">
+                        <div className="nx-data-upload-icon"><FileUp size={25}/></div>
+                        <b>{uploading ? "Processing your dataset…" : "Import factory data"}</b>
+                        <span>Supported formats: CSV and XLSX</span>
+                        <label className="nx-primary nx-data-upload-action">
+                          <FileUp size={16}/> Choose data file
+                          <input type="file" accept=".csv,.xlsx" hidden disabled={uploading} onChange={e => { void upload(e.target.files?.[0]); e.currentTarget.value = ""; }}/>
+                        </label>
+                        <small>Required fields: timestamp, department, machine, electricity_kwh, water_liters, fuel_kg, production_output, operating_status, temperature_c.</small>
+                      </div>
+                      {data && <div className="nx-data-summary">
+                        <div><span>ACTIVE SOURCE</span><b>{data.source}</b></div>
+                        <div><span>READINGS</span><b>{number(data.rows)}</b></div>
+                        <div><span>MACHINES</span><b>{data.machine_summary.length}</b></div>
+                        <button className="nx-secondary" onClick={() => void loadDemo()} disabled={busy}>Restore demo dataset</button>
+                      </div>}
+                    </section>
                   )}
 
                   {tab === "Resources" && (
@@ -1222,7 +1277,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                                 ).map(([key, value]: any) => (
                                   <tr key={key}>
                                     <td>
-                                      <b>{key.replaceAll("_", " ")}</b>
+                                      <b>{key.replace(/_/g, " ")}</b>
                                     </td>
 
                                     <td>{value.baseline ?? "â€”"}</td>
@@ -1702,6 +1757,14 @@ export default function App() {
   const [light, setLight] = useState(true);
   const [authReady, setAuthReady] = useState(false);
   const [entered, setEntered] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+  const [route, setRoute] = useState(window.location.pathname);
+
+  useEffect(() => {
+    const syncRoute = () => setRoute(window.location.pathname);
+    window.addEventListener("popstate", syncRoute);
+    return () => window.removeEventListener("popstate", syncRoute);
+  }, []);
 
   useEffect(() => {
     const token =
@@ -1732,21 +1795,45 @@ export default function App() {
     );
   }
 
-  if (!entered) {
-    return (
-      <AuthExperience
-        light={light}
-        onTheme={() => setLight(v => !v)}
-        onAuthenticated={() => setEntered(true)}
-      />
-    );
-  }
+  const navigate = (path: string) => {
+    window.history.pushState({}, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    setRoute(path);
+  };
 
   const logout = () => {
     localStorage.removeItem("pravaha_access_token");
     sessionStorage.removeItem("pravaha_access_token");
     setEntered(false);
+    setSignedOut(true);
+    navigate("/signed-out");
   };
+
+  if (signedOut || route === "/signed-out") {
+    return <SignedOutPage onSignIn={() => { setSignedOut(false); navigate("/"); }} />;
+  }
+
+  if (!entered) {
+    return (
+      <AuthExperience
+        light={light}
+        onTheme={() => setLight(v => !v)}
+        onAuthenticated={() => { setEntered(true); setSignedOut(false); navigate("/overview"); }}
+      />
+    );
+  }
+
+  if (route === "/account" || route === "/account/profile") {
+    return <AccountCenter mode="profile" onBack={() => navigate("/overview")} onLogout={logout} />;
+  }
+
+  if (route === "/account/security") {
+    return <AccountCenter mode="security" onBack={() => navigate("/account")} onLogout={logout} />;
+  }
+
+  if (route === "/logout") {
+    return <LogoutPage onCancel={() => navigate("/overview")} onConfirm={logout} />;
+  }
 
   return <Dashboard onLogout={logout} />;
 }
