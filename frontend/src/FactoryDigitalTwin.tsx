@@ -1,102 +1,500 @@
-import { useMemo, useState } from "react";
-import { Activity, Factory, Flame, Gauge, Waves, Zap } from "lucide-react";
-import { motion } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import {
+  Activity, AlertTriangle, Box, Factory, Flame, Gauge, Maximize2,
+  RotateCcw, Rotate3D, Waves, Zap
+} from "lucide-react";
 
-type Machine = { machine: string; department: string; electricity_kwh: number; water_liters: number; fuel_kg: number; production_output: number; sec_kwh_per_unit?: number | null };
+type Machine = {
+  machine: string;
+  department: string;
+  electricity_kwh: number;
+  water_liters: number;
+  fuel_kg: number;
+  production_output: number;
+  sec_kwh_per_unit?: number | null;
+};
 type Alert = { machine: string; severity: string; category: string };
 
-const slots = [
-  { match: "furnace a", x: 92, y: 112, zone: "THERMAL" },
-  { match: "furnace b", x: 270, y: 112, zone: "THERMAL" },
-  { match: "boiler", x: 450, y: 112, zone: "THERMAL" },
-  { match: "compressor", x: 630, y: 112, zone: "UTILITIES" },
-  { match: "cooling", x: 92, y: 275, zone: "UTILITIES" },
-  { match: "wash line 01", x: 270, y: 275, zone: "PROCESS" },
-  { match: "wash line 02", x: 450, y: 275, zone: "PROCESS" },
-  { match: "oven", x: 630, y: 275, zone: "HEAT TREATMENT" }
-];
+const compact = (value: number, unit: string) =>
+  `${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(value || 0)} ${unit}`;
 
-const compact = (value: number, unit: string) => `${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(value || 0)} ${unit}`;
+const palette = {
+  steel: 0x8ba3a5, darkSteel: 0x31484c, floor: 0x17292d,
+  teal: 0x24a58a, cyan: 0x49c7dc, amber: 0xe8ae53, red: 0xe66b5d,
+  white: 0xd9e7e4
+};
+
+function standard(color: number, metalness = 0.55, roughness = 0.42) {
+  return new THREE.MeshStandardMaterial({ color, metalness, roughness });
+}
+
+function addBox(parent: THREE.Object3D, size: [number, number, number], position: [number, number, number], material: THREE.Material, bevel = false) {
+  const geometry = new THREE.BoxGeometry(...size);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(...position);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  if (bevel) {
+    mesh.geometry.computeVertexNormals();
+  }
+  parent.add(mesh);
+  return mesh;
+}
+
+function addCylinder(parent: THREE.Object3D, radiusTop: number, radiusBottom: number, height: number, position: [number, number, number], material: THREE.Material, segments = 24, rotation: [number, number, number] = [0, 0, 0]) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments), material);
+  mesh.position.set(...position);
+  mesh.rotation.set(...rotation);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function makeLabel(text: string, color = "#dffcf3") {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "rgba(7, 22, 26, .82)";
+    ctx.roundRect(5, 5, 502, 118, 18);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(111, 216, 188, .6)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.font = "700 38px Inter, Arial, sans-serif";
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text.toUpperCase().slice(0, 22), 256, 65);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+  sprite.scale.set(2.8, 0.7, 1);
+  return sprite;
+}
+
+function buildMachine(machine: Machine, index: number, position: THREE.Vector3, hasAlert: boolean) {
+  const group = new THREE.Group();
+  group.position.copy(position);
+  group.userData.machineIndex = index;
+  const steel = standard(0x61777b);
+  const lightSteel = standard(0xa5b9b8, 0.65, 0.3);
+  const dark = standard(0x24383c, 0.45, 0.55);
+  const accent = standard(hasAlert ? palette.amber : palette.teal, 0.45, 0.28);
+  const glass = new THREE.MeshStandardMaterial({ color: 0x7dd8c4, metalness: 0.25, roughness: 0.15, transparent: true, opacity: 0.68 });
+  const name = machine.machine.toLowerCase();
+
+  addBox(group, [2.6, 0.28, 2.05], [0, 0.22, 0], dark);
+  for (const x of [-0.92, 0.92]) {
+    for (const z of [-0.68, 0.68]) addBox(group, [0.13, 0.45, 0.13], [x, 0.52, z], steel);
+  }
+
+  if (name.includes("furnace") || name.includes("oven") || name.includes("kiln")) {
+    addBox(group, [1.9, 1.75, 1.55], [0, 1.45, 0], standard(0x59686a, 0.7, 0.35));
+    addBox(group, [1.25, 1.08, 0.08], [0, 1.35, 0.81], standard(0x17282b, 0.5, 0.3));
+    addBox(group, [0.92, 0.72, 0.06], [0, 1.36, 0.87], glass);
+    addBox(group, [0.18, 1.35, 0.12], [-0.78, 1.45, 0.84], accent);
+    addCylinder(group, 0.23, 0.28, 1.1, [0.58, 2.85, -0.42], steel);
+    addCylinder(group, 0.31, 0.31, 0.12, [0.58, 3.42, -0.42], dark);
+    addBox(group, [0.48, 0.38, 0.5], [0.72, 0.58, -0.4], accent);
+  } else if (name.includes("boiler") || name.includes("tank") || name.includes("vessel")) {
+    addCylinder(group, 0.76, 0.76, 1.9, [0, 1.5, 0], lightSteel, 32, [Math.PI / 2, 0, 0]);
+    addCylinder(group, 0.18, 0.18, 0.2, [0, 1.5, 0.98], accent, 20, [Math.PI / 2, 0, 0]);
+    addCylinder(group, 0.12, 0.12, 0.62, [-0.48, 2.65, 0], steel);
+    for (const x of [-0.55, 0.55]) addBox(group, [0.13, 0.8, 0.16], [x, 0.72, 0], dark);
+    addBox(group, [0.55, 0.34, 0.5], [0.95, 0.55, -0.35], accent);
+  } else if (name.includes("pump") || name.includes("motor") || name.includes("compressor")) {
+    addCylinder(group, 0.56, 0.56, 1.15, [-0.38, 1.12, 0], lightSteel, 24, [0, 0, Math.PI / 2]);
+    addCylinder(group, 0.38, 0.38, 0.28, [0.38, 1.12, 0], accent, 24, [0, 0, Math.PI / 2]);
+    addCylinder(group, 0.13, 0.13, 0.38, [-0.38, 1.12, 0], dark, 16, [0, 0, Math.PI / 2]);
+    addBox(group, [0.72, 0.9, 0.72], [0.83, 0.9, 0], steel);
+    addBox(group, [0.4, 0.3, 0.06], [0.83, 1.05, 0.38], glass);
+    addCylinder(group, 0.08, 0.08, 0.7, [0.85, 1.65, 0], accent);
+  } else if (name.includes("wash") || name.includes("line") || name.includes("conveyor")) {
+    addBox(group, [2.05, 0.32, 1.25], [0, 1.05, 0], dark);
+    for (const x of [-0.78, -0.26, 0.26, 0.78]) {
+      addCylinder(group, 0.13, 0.13, 1.2, [x, 1.05, 0], steel, 16, [Math.PI / 2, 0, 0]);
+    }
+    addBox(group, [1.75, 0.58, 0.9], [0, 1.55, 0], glass);
+    for (const x of [-0.7, 0.7]) addBox(group, [0.1, 0.7, 0.1], [x, 0.72, 0], accent);
+  } else {
+    addBox(group, [1.65, 1.55, 1.45], [0, 1.25, 0], lightSteel);
+    addBox(group, [0.95, 0.78, 0.07], [0, 1.32, 0.75], dark);
+    addBox(group, [0.76, 0.54, 0.04], [0, 1.35, 0.8], glass);
+    addBox(group, [0.2, 1.15, 0.18], [0.62, 1.45, 0.82], accent);
+    addCylinder(group, 0.17, 0.22, 0.72, [-0.58, 2.4, -0.35], steel);
+  }
+
+  const beacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 16, 12),
+    new THREE.MeshStandardMaterial({
+      color: hasAlert ? palette.amber : 0x45d7a8,
+      emissive: hasAlert ? 0x9c4c08 : 0x0b6d4a,
+      emissiveIntensity: 1.2
+    })
+  );
+  beacon.position.set(0.92, 2.45, 0.68);
+  group.add(beacon);
+
+  const label = makeLabel(machine.machine, hasAlert ? "#ffd18a" : "#dffcf3");
+  label.position.set(0, 3.45, 0);
+  group.add(label);
+  return group;
+}
+
+function addPipe(scene: THREE.Scene, points: THREE.Vector3[], color: number, radius = 0.055) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const mesh = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, 48, radius, 8, false),
+    new THREE.MeshStandardMaterial({ color, metalness: 0.55, roughness: 0.25, emissive: color, emissiveIntensity: 0.22 })
+  );
+  mesh.castShadow = true;
+  scene.add(mesh);
+}
 
 export default function FactoryDigitalTwin({ machines, alerts }: { machines: Machine[]; alerts: Alert[] }) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const machineGroupsRef = useRef<THREE.Group[]>([]);
   const [selected, setSelected] = useState(0);
-  const placed = useMemo(() => machines.map((machine, index) => {
-    const key = machine.machine.toLowerCase();
-    const slot = slots.find(item => key.includes(item.match)) || slots[index % slots.length];
-    return { ...machine, ...slot, index };
-  }), [machines]);
-  const active = placed[Math.min(selected, Math.max(0, placed.length - 1))];
-  const alertMachines = new Set(alerts.map(item => item.machine));
+  const [viewLabel, setViewLabel] = useState("ISOMETRIC");
+
+  const alertMachines = useMemo(() => new Set(alerts.map(item => item.machine)), [alerts]);
+  const active = machines[Math.min(selected, Math.max(0, machines.length - 1))];
   const totalElectricity = machines.reduce((sum, item) => sum + Number(item.electricity_kwh || 0), 0);
   const totalWater = machines.reduce((sum, item) => sum + Number(item.water_liters || 0), 0);
   const totalFuel = machines.reduce((sum, item) => sum + Number(item.fuel_kg || 0), 0);
 
-  return <section className="nx-twin-panel">
-    <div className="nx-twin-heading">
-      <div><span className="nx-twin-eyebrow"><span/> DIGITAL TWIN / LIVE DATA MAPPING</span><h2>Inside your factory</h2><p>Select a machine to see which resources it consumes and how its usage compares across the plant.</p></div>
-      <div className="nx-twin-status"><Activity size={15}/> DATA-LINKED BLUEPRINT</div>
-    </div>
-    <div className="nx-twin-metrics">
-      <div><Zap size={16}/><span>Electricity across mapped assets</span><b>{compact(totalElectricity, "kWh")}</b></div>
-      <div><Waves size={16}/><span>Water across mapped assets</span><b>{compact(totalWater, "L")}</b></div>
-      <div><Flame size={16}/><span>Fuel across mapped assets</span><b>{compact(totalFuel, "kg")}</b></div>
-    </div>
-    <div className="nx-twin-workspace">
-      <div className="nx-twin-canvas">
-        <div className="nx-twin-canvas-top"><span><Factory size={14}/> PLANT FLOOR / SCHEMATIC</span><span>NOT TO SCALE</span></div>
-        <svg className="nx-twin-svg" viewBox="0 0 780 420" role="img" aria-label="Interactive factory blueprint showing resource consumption by machine">
-          <defs>
-            <pattern id="nxBlueprintGrid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#b7e7dc" strokeOpacity=".12" strokeWidth="1"/></pattern>
-            <linearGradient id="nxFactoryFloor" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#173c3b"/><stop offset="100%" stopColor="#0d292c"/></linearGradient>
-            <filter id="nxTwinGlow"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-          </defs>
-          <rect x="10" y="10" width="760" height="400" rx="18" fill="url(#nxFactoryFloor)" stroke="#5b9f91" strokeOpacity=".65"/>
-          <rect x="10" y="10" width="760" height="400" rx="18" fill="url(#nxBlueprintGrid)"/>
-          <path d="M28 80 H752 M28 240 H752 M390 24 V396" stroke="#8dc9ba" strokeDasharray="5 8" strokeOpacity=".23"/>
-          <path d="M28 390 L58 390 L58 370 M722 390 L752 390 L752 370" stroke="#77c9b7" strokeWidth="2" fill="none"/>
-          <text x="30" y="48" fill="#b5e9dc" fontSize="11" letterSpacing="2">RESOURCE DISTRIBUTION NETWORK</text>
-          <text x="30" y="68" fill="#7eb6aa" fontSize="9">MACHINE-LEVEL AGGREGATED CONSUMPTION</text>
-          <g fill="none" strokeWidth="2" strokeLinecap="round">
-            <path d="M65 85 V355" stroke="#f2c46e" strokeDasharray="4 5" strokeOpacity=".75"/>
-            <path d="M390 85 V355" stroke="#65b9ee" strokeDasharray="4 5" strokeOpacity=".75"/>
-            <path d="M715 85 V355" stroke="#e7a06a" strokeDasharray="4 5" strokeOpacity=".75"/>
-          </g>
-          <g fontSize="9" fontWeight="700" letterSpacing="1.2"><text x="78" y="92" fill="#f2c46e">POWER BUS</text><text x="403" y="92" fill="#65b9ee">WATER LOOP</text><text x="728" y="92" fill="#e7a06a" textAnchor="end">FUEL LINE</text></g>
-          {placed.map((machine, index) => {
-            const isSelected = index === selected;
-            const hasAlert = alertMachines.has(machine.machine);
-            const height = 72;
-            const x = machine.x - 62;
-            const y = machine.y - 32;
-            return <g key={machine.machine} className={`nx-twin-machine ${isSelected ? "selected" : ""}`} onClick={() => setSelected(index)} role="button" tabIndex={0} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setSelected(index); }} aria-label={`Select ${machine.machine}`}>
-              <path d={`M${machine.x-72} ${machine.y+42} l12 -8 h120 l12 8 l-12 8 h-120 z`} fill="#061b20" opacity=".65"/>
-              <rect x={x} y={y} width="124" height={height} rx="9" fill={isSelected ? "#1c6255" : "#123c3b"} stroke={hasAlert ? "#f3b75f" : isSelected ? "#a4f3d8" : "#4b9283"} strokeWidth={isSelected ? 2 : 1.2}/>
-              <path d={`M${x+9} ${y+19} H${x+115}`} stroke="#83cabb" strokeOpacity=".35"/>
-              <g transform={`translate(${machine.x-12} ${machine.y-4})`} fill="none" stroke={isSelected ? "#d5ffef" : "#8dd4c3"} strokeWidth="1.6"><rect x="-14" y="-15" width="28" height="23" rx="4"/><path d="M-8 -21 V-15 M8 -21 V-15 M-8 8 V13 M8 8 V13 M-20 -3 H-14 M14 -3 H20"/></g>
-              <text x={machine.x} y={y+48} fill="#effff9" fontSize="10" textAnchor="middle" fontWeight="700">{machine.machine.length > 17 ? machine.machine.slice(0,16)+"…" : machine.machine}</text>
-              <text x={machine.x} y={y+62} fill="#9dcfc2" fontSize="7.2" textAnchor="middle">E {compact(machine.electricity_kwh, "kWh")} · W {compact(machine.water_liters, "L")} · F {compact(machine.fuel_kg, "kg")}</text>
-              {hasAlert && <circle cx={x+112} cy={y+10} r="5" fill="#f3b75f" filter="url(#nxTwinGlow)"/>}
-              {isSelected && <rect x={x-4} y={y-4} width="132" height="80" rx="12" fill="none" stroke="#a4f3d8" strokeDasharray="4 4"/>}
-            </g>;
-          })}
-          <g fill="#9dcfc2" fontSize="9" letterSpacing="1"><text x="30" y="398">INCOMING UTILITIES</text><text x="750" y="398" textAnchor="end">PROCESS OUTPUT →</text></g>
-        </svg>
-        <div className="nx-twin-legend"><span><i className="power"/> Electricity</span><span><i className="water"/> Water</span><span><i className="fuel"/> Fuel</span><span><i className="alert"/> Active signal</span></div>
+  useEffect(() => {
+    const host = mountRef.current;
+    if (!host) return;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x09191d);
+    scene.fog = new THREE.Fog(0x09191d, 30, 68);
+    sceneRef.current = scene;
+
+    const camera = new THREE.PerspectiveCamera(42, host.clientWidth / Math.max(host.clientHeight, 1), 0.1, 150);
+    camera.position.set(17, 16, 20);
+    cameraRef.current = camera;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    host.appendChild(renderer.domElement);
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.cursor = "grab";
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.1, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 8;
+    controls.maxDistance = 48;
+    controls.maxPolarAngle = Math.PI / 2.02;
+    controlsRef.current = controls;
+
+    scene.add(new THREE.HemisphereLight(0xb8e9e2, 0x182b31, 2.0));
+    const keyLight = new THREE.DirectionalLight(0xffe4bd, 3.0);
+    keyLight.position.set(8, 20, 12);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.left = -24;
+    keyLight.shadow.camera.right = 24;
+    keyLight.shadow.camera.top = 24;
+    keyLight.shadow.camera.bottom = -24;
+    scene.add(keyLight);
+    const rimLight = new THREE.PointLight(0x36c9ad, 65, 38);
+    rimLight.position.set(-12, 8, -8);
+    scene.add(rimLight);
+
+    const cols = Math.min(4, Math.max(1, machines.length));
+    const rows = Math.max(1, Math.ceil(machines.length / 4));
+    const width = Math.max(15, cols * 5.2 + 4);
+    const depth = Math.max(12, rows * 4.6 + 5);
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.45, depth),
+      standard(palette.floor, 0.25, 0.82)
+    );
+    floor.position.y = -0.24;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(Math.max(width, depth), Math.ceil(Math.max(width, depth) / 1.2), 0x28675e, 0x21443f);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    const edgeMaterial = standard(0x3b7770, 0.7, 0.32);
+    const halfW = width / 2;
+    const halfD = depth / 2;
+    for (const x of [-halfW, halfW]) {
+      for (const z of [-halfD, halfD]) {
+        addBox(scene, [0.24, 4.5, 0.24], [x, 2.1, z], edgeMaterial);
+      }
+    }
+    for (const z of [-halfD, halfD]) {
+      addBox(scene, [width, 0.18, 0.18], [0, 4.25, z], edgeMaterial);
+    }
+    for (const x of [-halfW, halfW]) {
+      addBox(scene, [0.18, 0.18, depth], [x, 4.25, 0], edgeMaterial);
+    }
+
+    // Open roof trusses keep the machinery visible while making the scene read as a real facility.
+    const trussMaterial = standard(0x50686b, 0.8, 0.3);
+    for (let z = -halfD + 1.5; z <= halfD; z += 4.5) {
+      addBox(scene, [width, 0.13, 0.13], [0, 4.1, z], trussMaterial);
+      addBox(scene, [0.1, 0.65, 0.1], [-halfW + 0.4, 3.75, z], trussMaterial);
+      addBox(scene, [0.1, 0.65, 0.1], [halfW - 0.4, 3.75, z], trussMaterial);
+    }
+
+    const machineGroups: THREE.Group[] = [];
+    machines.forEach((machine, index) => {
+      const col = index % 4;
+      const row = Math.floor(index / 4);
+      const x = (col - (Math.min(4, machines.length) - 1) / 2) * 5.2;
+      const z = (row - (rows - 1) / 2) * 4.6;
+      const group = buildMachine(machine, index, new THREE.Vector3(x, 0, z), alertMachines.has(machine.machine));
+      scene.add(group);
+      machineGroups.push(group);
+    });
+    machineGroupsRef.current = machineGroups;
+
+    // Utility trunks run around the perimeter and branch into the production bays.
+    const pipeY = 0.78;
+    addPipe(scene, [
+      new THREE.Vector3(-halfW + 0.8, pipeY, -halfD + 0.55),
+      new THREE.Vector3(halfW - 0.8, pipeY, -halfD + 0.55)
+    ], palette.cyan, 0.075);
+    addPipe(scene, [
+      new THREE.Vector3(-halfW + 0.8, pipeY + 0.16, halfD - 0.55),
+      new THREE.Vector3(halfW - 0.8, pipeY + 0.16, halfD - 0.55)
+    ], palette.amber, 0.075);
+    addPipe(scene, [
+      new THREE.Vector3(-halfW + 0.55, pipeY, -halfD + 0.55),
+      new THREE.Vector3(-halfW + 0.55, pipeY, halfD - 0.55)
+    ], palette.teal, 0.06);
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDown: { x: number; y: number } | null = null;
+    const onPointerDown = (event: PointerEvent) => { pointerDown = { x: event.clientX, y: event.clientY }; };
+    const onPointerUp = (event: PointerEvent) => {
+      if (!pointerDown || Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) > 5) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(machineGroups, true);
+      if (hits.length) {
+        let object: THREE.Object3D | null = hits[0].object;
+        while (object && object.userData.machineIndex === undefined) object = object.parent;
+        if (object) setSelected(Number(object.userData.machineIndex));
+      }
+      pointerDown = null;
+    };
+    renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    renderer.domElement.addEventListener("pointerup", onPointerUp);
+
+    let frame = 0;
+    const animate = () => {
+      frame = window.requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    const resize = new ResizeObserver(() => {
+      if (!host.clientWidth || !host.clientHeight) return;
+      camera.aspect = host.clientWidth / host.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(host.clientWidth, host.clientHeight);
+    });
+    resize.observe(host);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      resize.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      controls.dispose();
+      scene.traverse(object => {
+        if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Sprite)) return;
+        if (object instanceof THREE.Mesh) object.geometry.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach(material => {
+          const map = (material as THREE.Material & { map?: THREE.Texture }).map;
+          map?.dispose();
+          material.dispose();
+        });
+      });
+      renderer.dispose();
+      if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement);
+      machineGroupsRef.current = [];
+      sceneRef.current = null;
+      cameraRef.current = null;
+      controlsRef.current = null;
+    };
+  }, [machines, alerts, alertMachines]);
+
+  useEffect(() => {
+    machineGroupsRef.current.forEach((group, index) => {
+      const isSelected = index === selected;
+      group.scale.setScalar(isSelected ? 1.07 : 1);
+      group.traverse(object => {
+        if (!(object instanceof THREE.Mesh)) return;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach(material => {
+          if (material instanceof THREE.MeshStandardMaterial) {
+            material.emissive.set(isSelected ? 0x0c5949 : 0x000000);
+            material.emissiveIntensity = isSelected ? 0.35 : 0;
+          }
+        });
+      });
+    });
+  }, [selected]);
+
+  const setCameraView = (view: "iso" | "top" | "front") => {
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!camera || !controls) return;
+    const target = controls.target.clone();
+    const positions = {
+      iso: new THREE.Vector3(17, 16, 20),
+      top: new THREE.Vector3(0, 29, 0.01),
+      front: new THREE.Vector3(0, 8, 27)
+    };
+    camera.position.copy(target.clone().add(positions[view]));
+    controls.update();
+    setViewLabel(view === "iso" ? "ISOMETRIC" : view.toUpperCase());
+  };
+
+  const resetCamera = () => {
+    setCameraView("iso");
+    controlsRef.current?.target.set(0, 1.1, 0);
+  };
+
+  return (
+    <section className="nx-twin-panel nx-twin-real3d">
+      <style>{`
+        .nx-twin-real3d .nx-twin-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}
+        .nx-twin-real3d .nx-twin-heading h2{margin:8px 0 5px}
+        .nx-twin-real3d .nx-twin-heading p{margin:0;max-width:650px;color:var(--text-secondary,#93a6a6);font-size:13px}
+        .nx-twin-real3d .nx-twin-eyebrow{display:flex;align-items:center;gap:8px;color:#64d7b1;font-size:10px;font-weight:800;letter-spacing:1.4px}
+        .nx-twin-real3d .nx-twin-eyebrow span{width:7px;height:7px;border-radius:50%;background:#53d5a8;box-shadow:0 0 12px #53d5a8}
+        .nx-twin-real3d .nx-twin-status{display:flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid #2a75624d;border-radius:9px;background:#0d302a;color:#75dfbd;font-size:10px;font-weight:800;white-space:nowrap}
+        .nx-twin-real3d .nx-twin-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+        .nx-twin-real3d .nx-twin-metrics>div{display:grid;grid-template-columns:22px 1fr;gap:2px 8px;padding:12px;border:1px solid var(--border-color,rgba(130,160,160,.16));border-radius:12px;background:var(--surface-secondary,rgba(255,255,255,.025))}
+        .nx-twin-real3d .nx-twin-metrics svg{grid-row:span 2;color:#5ed0ae}
+        .nx-twin-real3d .nx-twin-metrics span{font-size:10px;color:var(--text-secondary,#93a6a6)}
+        .nx-twin-real3d .nx-twin-metrics b{font-size:16px;color:var(--text-primary,#e6efed);font-variant-numeric:tabular-nums}
+        .nx-twin-real3d .nx-twin-workspace{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:13px}
+        .nx-twin-real3d .nx-twin-canvas{min-width:0;overflow:hidden;border:1px solid rgba(94,190,165,.22);border-radius:16px;background:#09191d}
+        .nx-twin-real3d .nx-twin-canvas-top{display:flex;justify-content:space-between;gap:12px;padding:12px 15px;border-bottom:1px solid #ffffff12;color:#9ac7bb;font-size:9px;font-weight:800;letter-spacing:1px}
+        .nx-twin-real3d .nx-twin-canvas-top span:first-child{display:flex;align-items:center;gap:7px}
+        .nx-twin-real3d .nx-twin-canvas-top span:last-child{color:#6e9290}
+        .nx-twin-real3d .nx-twin-scene{height:540px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#143b3b,#09191d 75%)}
+        .nx-twin-real3d .nx-twin-scene-tools{position:absolute;z-index:2;top:13px;right:13px;display:flex;gap:5px;padding:5px;border:1px solid #7ac7ae30;border-radius:11px;background:#071b1dcc;backdrop-filter:blur(12px)}
+        .nx-twin-real3d .nx-twin-scene-tools button{display:flex;align-items:center;gap:5px;padding:7px 9px;border:1px solid transparent;border-radius:7px;background:transparent;color:#c6e6dc;font-size:10px;cursor:pointer}
+        .nx-twin-real3d .nx-twin-scene-tools button:hover,.nx-twin-real3d .nx-twin-scene-tools button.active{border-color:#5bd3ae55;background:#1a5146;color:#fff}
+        .nx-twin-real3d .nx-twin-hint{position:absolute;z-index:2;bottom:13px;left:14px;padding:7px 10px;border:1px solid #ffffff18;border-radius:8px;background:#071b1dcc;color:#8fb7ae;font-size:10px;pointer-events:none}
+        .nx-twin-real3d .nx-twin-inspector{padding:16px;border:1px solid var(--border-color,rgba(130,160,160,.18));border-radius:14px;background:var(--surface-secondary,rgba(255,255,255,.025))}
+        .nx-twin-real3d .nx-twin-inspector-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--text-secondary,#93a6a6);font-size:9px;font-weight:800;letter-spacing:1px}
+        .nx-twin-real3d .nx-twin-inspector-top span:last-child{padding:5px 7px;border-radius:6px;background:#174c3d;color:#83e2bd;font-size:8px}
+        .nx-twin-real3d .nx-twin-inspector-top span:last-child.has-alert{background:#50371b;color:#ffd18a}
+        .nx-twin-real3d .nx-twin-asset-title{display:flex;gap:11px;align-items:center;margin:22px 0}
+        .nx-twin-real3d .nx-twin-asset-title>span{display:grid;place-items:center;width:42px;height:42px;border:1px solid #4bb99844;border-radius:11px;background:#143b34;color:#75dfbd}
+        .nx-twin-real3d .nx-twin-asset-title h3{margin:0 0 4px;color:var(--text-primary,#e6efed);font-size:15px}
+        .nx-twin-real3d .nx-twin-asset-title p{margin:0;color:var(--text-secondary,#93a6a6);font-size:11px}
+        .nx-twin-real3d .nx-twin-resource-list{display:grid;gap:0}
+        .nx-twin-real3d .nx-twin-resource-list>div{display:flex;justify-content:space-between;gap:8px;padding:13px 0;border-bottom:1px solid var(--border-color,rgba(130,160,160,.13))}
+        .nx-twin-real3d .nx-twin-resource-list span{display:flex;align-items:center;gap:7px;color:var(--text-secondary,#93a6a6);font-size:11px}
+        .nx-twin-real3d .nx-twin-resource-list span svg{color:#5ed0ae}
+        .nx-twin-real3d .nx-twin-resource-list b{color:var(--text-primary,#e6efed);font-size:11px;font-variant-numeric:tabular-nums;text-align:right}
+        .nx-twin-real3d .nx-twin-share{margin-top:20px}
+        .nx-twin-real3d .nx-twin-share>span{color:var(--text-secondary,#93a6a6);font-size:10px}
+        .nx-twin-real3d .nx-twin-share>b{float:right;color:#72dcb9;font-size:11px}
+        .nx-twin-real3d .nx-twin-share>div{height:6px;margin-top:9px;overflow:hidden;border-radius:9px;background:#27403e}
+        .nx-twin-real3d .nx-twin-share i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#269d7c,#8ce2bd)}
+        .nx-twin-real3d .nx-twin-note{margin-top:20px;padding:10px;border:1px solid #c38d4330;border-radius:9px;background:#a9791910;color:var(--text-secondary,#93a6a6);font-size:9px;line-height:1.55}
+        .nx-twin-real3d .nx-twin-empty{display:grid;place-items:center;min-height:220px;color:var(--text-secondary,#93a6a6);font-size:12px}
+        @media(max-width:900px){.nx-twin-real3d .nx-twin-workspace{grid-template-columns:1fr}.nx-twin-real3d .nx-twin-inspector{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.nx-twin-real3d .nx-twin-inspector-top,.nx-twin-real3d .nx-twin-asset-title{grid-column:1/-1}.nx-twin-real3d .nx-twin-note{grid-column:1/-1}}
+        @media(max-width:620px){.nx-twin-real3d .nx-twin-heading{flex-direction:column}.nx-twin-real3d .nx-twin-metrics{grid-template-columns:1fr}.nx-twin-real3d .nx-twin-scene{height:420px}.nx-twin-real3d .nx-twin-scene-tools{left:8px;right:8px;top:8px;justify-content:center}.nx-twin-real3d .nx-twin-scene-tools button{padding:6px;font-size:9px}.nx-twin-real3d .nx-twin-canvas-top span:last-child{display:none}.nx-twin-real3d .nx-twin-inspector{display:block}}
+        @media(prefers-reduced-motion:reduce){.nx-twin-real3d *{scroll-behavior:auto!important}}
+      `}</style>
+
+      <div className="nx-twin-heading">
+        <div>
+          <span className="nx-twin-eyebrow"><span/> LIVE INDUSTRIAL DIGITAL TWIN</span>
+          <h2>Factory 3D prototype</h2>
+          <p>Explore a real-time 3D scene of the production floor. Orbit, zoom and select equipment to inspect resource use and active signals.</p>
+        </div>
+        <div className="nx-twin-status"><Activity size={14}/> THREE.JS / INTERACTIVE SCENE</div>
       </div>
-      <aside className="nx-twin-inspector">
-        {active ? <>
-          <div className="nx-twin-inspector-top"><span>SELECTED ASSET</span><span className={alertMachines.has(active.machine) ? "has-alert" : "normal"}>{alertMachines.has(active.machine) ? "SIGNAL" : "IN RANGE"}</span></div>
-          <div className="nx-twin-asset-title"><span><Factory size={18}/></span><div><h3>{active.machine}</h3><p>{active.department}</p></div></div>
-          <div className="nx-twin-resource-list">
-            <div><span><Zap size={15}/> Electricity</span><b>{compact(active.electricity_kwh, "kWh")}</b></div>
-            <div><span><Waves size={15}/> Water</span><b>{compact(active.water_liters, "L")}</b></div>
-            <div><span><Flame size={15}/> Fuel</span><b>{compact(active.fuel_kg, "kg")}</b></div>
-            <div><span><Gauge size={15}/> Production</span><b>{compact(active.production_output, "units")}</b></div>
+
+      <div className="nx-twin-metrics">
+        <div><Zap size={16}/><span>Mapped electricity</span><b>{compact(totalElectricity, "kWh")}</b></div>
+        <div><Waves size={16}/><span>Mapped water</span><b>{compact(totalWater, "L")}</b></div>
+        <div><Flame size={16}/><span>Mapped fuel</span><b>{compact(totalFuel, "kg")}</b></div>
+      </div>
+
+      <div className="nx-twin-workspace">
+        <div className="nx-twin-canvas">
+          <div className="nx-twin-canvas-top">
+            <span><Rotate3D size={14}/> INTERACTIVE 3D PLANT FLOOR</span>
+            <span>{viewLabel} VIEW · ILLUSTRATIVE LAYOUT</span>
           </div>
-          <div className="nx-twin-share"><span>Electricity share of plant</span><b>{totalElectricity > 0 ? (active.electricity_kwh/totalElectricity*100).toFixed(1) : "0.0"}%</b><div><i style={{width:`${totalElectricity > 0 ? active.electricity_kwh/totalElectricity*100 : 0}%`}}/></div></div>
-          <div className="nx-twin-note">Aggregated from the active dataset. The schematic is illustrative and does not represent a surveyed plant layout.</div>
-        </> : <div className="nx-twin-empty">Load factory data to map assets.</div>}
-      </aside>
-    </div>
-  </section>;
+          <div className="nx-twin-scene" ref={mountRef} role="img" aria-label="Interactive three-dimensional factory model. Drag to orbit, scroll to zoom, and click a machine to inspect it.">
+            <div className="nx-twin-scene-tools">
+              <button type="button" className={viewLabel === "ISOMETRIC" ? "active" : ""} onClick={() => setCameraView("iso")}><Box size={12}/> ISO</button>
+              <button type="button" className={viewLabel === "TOP" ? "active" : ""} onClick={() => setCameraView("top")}>TOP</button>
+              <button type="button" className={viewLabel === "FRONT" ? "active" : ""} onClick={() => setCameraView("front")}>FRONT</button>
+              <button type="button" onClick={resetCamera} aria-label="Reset camera"><RotateCcw size={13}/></button>
+            </div>
+            <div className="nx-twin-hint"><Maximize2 size={11} style={{display:"inline",verticalAlign:"-2px",marginRight:5}}/> Drag to orbit · Scroll to zoom · Click a machine</div>
+          </div>
+        </div>
+
+        <aside className="nx-twin-inspector">
+          {active ? <>
+            <div className="nx-twin-inspector-top">
+              <span>SELECTED ASSET / #{String(selected + 1).padStart(2, "0")}</span>
+              <span className={alertMachines.has(active.machine) ? "has-alert" : ""}>{alertMachines.has(active.machine) ? "ACTIVE SIGNAL" : "NO ACTIVE SIGNAL"}</span>
+            </div>
+            <div className="nx-twin-asset-title">
+              <span><Factory size={18}/></span>
+              <div><h3>{active.machine}</h3><p>{active.department || "Production"}</p></div>
+            </div>
+            <div className="nx-twin-resource-list">
+              <div><span><Zap size={14}/> Electricity</span><b>{compact(active.electricity_kwh, "kWh")}</b></div>
+              <div><span><Waves size={14}/> Water</span><b>{compact(active.water_liters, "L")}</b></div>
+              <div><span><Flame size={14}/> Fuel</span><b>{compact(active.fuel_kg, "kg")}</b></div>
+              <div><span><Gauge size={14}/> Production</span><b>{compact(active.production_output, "units")}</b></div>
+            </div>
+            <div className="nx-twin-share">
+              <span>Electricity share of plant</span>
+              <b>{totalElectricity > 0 ? (active.electricity_kwh / totalElectricity * 100).toFixed(1) : "0.0"}%</b>
+              <div><i style={{width:`${totalElectricity > 0 ? active.electricity_kwh / totalElectricity * 100 : 0}%`}}/></div>
+            </div>
+            <div className="nx-twin-note">
+              <AlertTriangle size={12} style={{display:"inline",verticalAlign:"-2px",marginRight:5}}/>
+              Geometry and placement are a prototype, not surveyed CAD data. Metrics are linked to the active dataset; machine positions are illustrative.
+            </div>
+          </> : <div className="nx-twin-empty"><div><Factory size={28}/><p>Load factory data to populate the 3D plant.</p></div></div>}
+        </aside>
+      </div>
+    </section>
+  );
 }
