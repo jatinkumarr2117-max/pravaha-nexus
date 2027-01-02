@@ -132,3 +132,14 @@ html[data-pravaha-theme="dark"] { color-scheme: dark; background: #080f0d; }
 @media(prefers-reduced-motion:reduce){
   .nx-theme-toggle { transition:none; }
 }
+
+/* Smooth navigation without delaying native scrolling or overriding reduced motion. */
+html { scroll-behavior: smooth; }
+.nx-shell .nx-twin-panel { scroll-margin-top: 90px; }
+.nx-shell .nx-twin-panel button { transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .2s ease; }
+.nx-shell .nx-twin-panel button:hover { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .nx-shell .nx-twin-panel button { transition: none; }
+  .nx-shell .nx-twin-panel button:hover { transform: none; }
+}
