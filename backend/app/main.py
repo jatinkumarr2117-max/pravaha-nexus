@@ -175,6 +175,8 @@ def analyze(frame: pd.DataFrame) -> dict[str, Any]:
     df = frame.copy()
     for col in ["electricity_kwh", "water_liters", "fuel_kg", "production_output", "temperature_c"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
+    df["operating_status"] = df["operating_status"].fillna("").astype(str).str.upper()
+    machine_groups = df.groupby("machine", sort=False)
     energy = float(df["electricity_kwh"].sum())
     water = float(df["water_liters"].sum())
     fuel = float(df["fuel_kg"].sum())
@@ -190,7 +192,7 @@ def analyze(frame: pd.DataFrame) -> dict[str, Any]:
         np.nan,
     )
     alerts = []
-    for machine, g in df.groupby("machine"):
+    for machine, g in machine_groups:
         run = g[g["operating_status"].str.upper() == "RUNNING"]
         idle = g[g["operating_status"].str.upper().isin(["IDLE", "OFF"])]
         if len(idle) and float(idle["electricity_kwh"].max()) > max(5, float(run["electricity_kwh"].median()) * .35 if len(run) else 5):
@@ -240,15 +242,19 @@ def analyze(frame: pd.DataFrame) -> dict[str, Any]:
                                "recommendation": "Confirm meter quality, operating context, batch/shift effects and recent maintenance before action.",
                                "potential_saving_kwh": 0})
     alerts = sorted(alerts, key=lambda a: {"high": 0, "medium": 1, "low": 2}[a["severity"]])
+    parsed_timestamps = pd.to_datetime(df["timestamp"], errors="coerce")
+    hourly = df.assign(hour=parsed_timestamps.dt.strftime("%d %b %H:00")).groupby("hour").agg(
+        electricity_kwh=("electricity_kwh", "sum"),
+        water_liters=("water_liters", "sum"),
+    ).reset_index().tail(72)
     return {"kpis": {"electricity_kwh": round(energy, 1), "water_liters": round(water, 1),
                      "fuel_kg": round(fuel, 1), "production_units": round(output, 1),
                      "sec_kwh_per_unit": round(sec, 3) if sec is not None else None,
                      "estimated_electricity_cost_inr": round(energy * ELECTRICITY_RATE, 2)},
             "machine_summary": grouped.replace({np.nan: None}).to_dict(orient="records"),
             "alerts": alerts, "rows": len(df), "source": DATA_SOURCE,
-            "hourly": df.assign(hour=pd.to_datetime(df.timestamp).dt.strftime("%d %b %H:00"))
-                .groupby("hour").agg(electricity_kwh=("electricity_kwh", "sum"),
-                                     water_liters=("water_liters", "sum")).reset_index().tail(72).to_dict(orient="records")}
+            "analysis_window": {"start": str(parsed_timestamps.min()), "end": str(parsed_timestamps.max())},
+            "hourly": hourly.to_dict(orient="records")}
 
 @app.get("/")
 def root():
