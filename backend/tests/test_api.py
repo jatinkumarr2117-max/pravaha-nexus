@@ -29,6 +29,21 @@ def test_upload_rejects_rows_over_configured_limit(monkeypatch):
     })
     assert response.status_code == 413
 
+def test_upload_uses_normalized_storage_and_readings_endpoint():
+    csv_data = demo_data(1).to_csv(index=False).encode("utf-8")
+    uploaded = client.post("/api/data/upload", files={
+        "file": ("factory.csv", csv_data, "text/csv")
+    })
+    assert uploaded.status_code == 200
+    assert uploaded.json()["rows"] == len(demo_data(1))
+
+    page = client.get("/api/data/readings?limit=25&offset=0")
+    assert page.status_code == 200
+    payload = page.json()
+    assert payload["total"] == len(demo_data(1))
+    assert len(payload["items"]) == 25
+    assert payload["dataset"]["source"] == "uploaded"
+
 def test_demo_load_and_overview():
     loaded = client.post("/api/demo/load")
     assert loaded.status_code == 200
