@@ -2,7 +2,6 @@ from __future__ import annotations
 from io import BytesIO
 import hmac
 from typing import Any
-import json
 import os
 import threading
 from datetime import datetime, timezone
@@ -15,6 +14,8 @@ from app.verification import create_baseline, compare_with_baseline, verificatio
 from app.auth import AuthMiddleware, router as auth_router
 from app.database import session as db_session, USE_POSTGRES
 from app.demo_store import ensure_seed as ensure_synthetic_seed, load_frame as _load_synthetic_frame, get_updated_at as get_synthetic_updated_at
+from app.uploaded_store import (replace_dataset as persist_uploaded_dataset,
+                                load_frame as load_uploaded_frame, page_readings)
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
@@ -61,30 +62,46 @@ def _upload_limits() -> tuple[int, int]:
         raise HTTPException(500, "Upload limits must be positive and at least 1 KB.")
     return max_bytes, max_rows
 
+def _analytics_lookback_days() -> int:
+    try:
+        days = int(os.getenv("PRAVAHA_ANALYTICS_LOOKBACK_DAYS", "90"))
+    except ValueError as exc:
+        raise HTTPException(500, "PRAVAHA_ANALYTICS_LOOKBACK_DAYS must be an integer.") from exc
+    if days < 1:
+        raise HTTPException(500, "PRAVAHA_ANALYTICS_LOOKBACK_DAYS must be at least 1.")
+    return days
+
 def _init_dataset_table() -> None:
+    # Retained only for one-time migration from the legacy single-JSON upload format.
     with db_session() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS factory_dataset (
             id INTEGER PRIMARY KEY, data_json TEXT NOT NULL, source TEXT NOT NULL,
             updated_at TEXT NOT NULL)""")
 
 def _persist_dataset(frame: pd.DataFrame, source: str) -> None:
-    payload = json.dumps(frame.to_dict(orient="records"), default=str)
-    _init_dataset_table()
-    with db_session() as db:
-        db.execute("DELETE FROM factory_dataset WHERE id=1")
-        db.execute("INSERT INTO factory_dataset (id,data_json,source,updated_at) VALUES (1,?,?,?)",
-                   (payload, source, datetime.now(timezone.utc).isoformat()))
+    persist_uploaded_dataset(frame, source)
 
 def _restore_dataset() -> bool:
     global DATA, DATA_SOURCE
+    frame, _ = load_uploaded_frame(lookback_days=_analytics_lookback_days())
+    if frame is not None:
+        DATA, DATA_SOURCE = frame, "uploaded"
+        return True
+
+    # Backward-compatible one-time migration for installations that still have
+    # the previous JSON blob. New uploads never write this table.
     _init_dataset_table()
     with db_session() as db:
         row = db.execute("SELECT data_json,source FROM factory_dataset WHERE id=1").fetchone()
     if not row:
         return False
-    DATA = pd.DataFrame(json.loads(row["data_json"]))
-    DATA_SOURCE = row["source"]
-    return True
+    import json
+    legacy = pd.DataFrame(json.loads(row["data_json"]))
+    _persist_dataset(legacy, row["source"])
+    with db_session() as db:
+        db.execute("DELETE FROM factory_dataset WHERE id=1")
+    DATA, DATA_SOURCE = load_uploaded_frame(lookback_days=_analytics_lookback_days())[0], row["source"]
+    return DATA is not None
 
 def _active_data() -> pd.DataFrame:
     global DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT
@@ -337,10 +354,23 @@ async def upload_data(file: UploadFile = File(...)):
         raise HTTPException(422, detail={"errors": errors})
     global _OVERVIEW_CACHE
     with _DATA_LOCK:
-        _persist_dataset(frame, "uploaded")
-        DATA, DATA_SOURCE = frame, "uploaded"
+        saved = _persist_dataset(frame, "uploaded")
+        DATA, _ = load_uploaded_frame(lookback_days=_analytics_lookback_days())
+        DATA_SOURCE = "uploaded"
         _OVERVIEW_CACHE = None
-    return {"message": "Dataset accepted and saved.", "rows": len(frame), "source": DATA_SOURCE}
+    return {"message": "Dataset accepted and saved in indexed reading storage.",
+            "rows": saved["rows"], "analysis_rows": len(DATA) if DATA is not None else 0,
+            "source": DATA_SOURCE}
+
+@app.get("/api/data/readings")
+def get_uploaded_readings(start: str | None = None, end: str | None = None,
+                          limit: int = 500, offset: int = 0):
+    """Paginated access to normalized uploaded readings; maximum page size is 5,000."""
+    if limit < 1 or limit > 5000 or offset < 0:
+        raise HTTPException(400, "limit must be 1-5000 and offset must be non-negative.")
+    if start and end and start > end:
+        raise HTTPException(400, "start must be earlier than or equal to end.")
+    return page_readings(start=start, end=end, limit=limit, offset=offset)
 
 @app.get("/api/analytics/overview")
 def overview():
