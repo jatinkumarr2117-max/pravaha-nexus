@@ -25,7 +25,7 @@ def test_upload_rejects_rows_over_configured_limit(monkeypatch):
     monkeypatch.setenv("PRAVAHA_MAX_UPLOAD_ROWS", "1")
     csv_data = demo_data(1).to_csv(index=False).encode("utf-8")
     response = client.post("/api/data/upload", files={
-        "file": ("readings.csv", ("\\ufeff" + csv_data.decode("utf-8")), "text/csv")
+        "file": ("readings.csv", csv_data, "text/csv")
     })
     assert response.status_code == 413
 
