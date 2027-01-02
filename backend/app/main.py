@@ -78,8 +78,8 @@ def _init_dataset_table() -> None:
             id INTEGER PRIMARY KEY, data_json TEXT NOT NULL, source TEXT NOT NULL,
             updated_at TEXT NOT NULL)""")
 
-def _persist_dataset(frame: pd.DataFrame, source: str) -> None:
-    persist_uploaded_dataset(frame, source)
+def _persist_dataset(frame: pd.DataFrame, source: str) -> dict[str, Any]:
+    return persist_uploaded_dataset(frame, source)
 
 def _restore_dataset() -> bool:
     global DATA, DATA_SOURCE
