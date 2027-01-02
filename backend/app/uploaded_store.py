@@ -5,7 +5,7 @@ uses SQL pagination, while dashboard callers request a bounded time window.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pandas as pd
@@ -96,7 +96,7 @@ def load_frame(lookback_days: int | None = 90) -> tuple[pd.DataFrame | None, str
         if lookback_days < 1:
             raise ValueError("lookback_days must be at least 1")
         sql += " WHERE timestamp >= ?"
-        cutoff = (datetime.now(timezone.utc).date() - pd.Timedelta(days=lookback_days - 1)).isoformat()
+        cutoff = (datetime.now(timezone.utc).date() - timedelta(days=lookback_days - 1)).isoformat()
         params = (cutoff,)
     sql += " ORDER BY timestamp,machine"
     with session() as db:
