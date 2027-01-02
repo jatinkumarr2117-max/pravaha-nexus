@@ -19,3 +19,16 @@ def test_daily_demo_store_seeds_and_advances_idempotently(tmp_path, monkeypatch)
     # The next day adds one complete hourly batch per machine.
     assert ensure_seed(days=2, today=date(2027, 1, 3)) == 24 * len(MACHINES)
     assert status()["rows"] == 3 * 24 * len(MACHINES)
+
+
+def test_dashboard_window_is_bounded_without_deleting_history(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRAVAHA_AUTH_DB", str(tmp_path / "window.sqlite3"))
+    today = date.today()
+    seeded = ensure_seed(days=120, today=today)
+    assert seeded == 120 * 24 * len(MACHINES)
+
+    window, _ = load_frame(lookback_days=90)
+    assert window is not None
+    assert len(window) == 90 * 24 * len(MACHINES)
+    # Old readings remain in persistent storage for future historical reporting.
+    assert status()["rows"] == 120 * 24 * len(MACHINES)

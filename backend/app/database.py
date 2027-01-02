@@ -43,6 +43,15 @@ class Connection:
             sql = re.sub(r":([A-Za-z_][A-Za-z0-9_]*)", r"%(\1)s", sql)
             sql = sql.replace("?", "%s")
         return Cursor(self._connection.execute(sql, params))
+    def executemany(self, sql: str, seq_of_params):
+        if USE_POSTGRES:
+            sql = re.sub(r":([A-Za-z_][A-Za-z0-9_]*)", r"%(\1)s", sql)
+            sql = sql.replace("?", "%s")
+        if USE_POSTGRES:
+            cursor = self._connection.cursor()
+            cursor.executemany(sql, seq_of_params)
+            return Cursor(cursor)
+        return Cursor(self._connection.executemany(sql, seq_of_params))
     def commit(self):
         self._connection.commit()
     def rollback(self):
@@ -67,6 +76,14 @@ def connect() -> Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=10)
     connection.row_factory = sqlite3.Row
+    # Better concurrent local development behaviour and less disk-sync overhead.
+    # WAL keeps readers available while a writer commits; busy_timeout avoids
+    # immediate "database is locked" failures under overlapping API requests.
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.execute("PRAGMA synchronous=NORMAL")
+    connection.execute("PRAGMA temp_store=MEMORY")
+    connection.execute("PRAGMA cache_size=-32000")
+    connection.execute("PRAGMA busy_timeout=10000")
     return Connection(connection)
 
 @contextmanager

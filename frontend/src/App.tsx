@@ -279,12 +279,25 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     form.append("file", file);
 
     try {
-      const r = await api.post("/api/data/upload", form);
-      setNotice(`Accepted ${r.data.rows} readings from the uploaded file.`);
-      await refresh();
+      const queued = await api.post("/api/data/upload", form);
+      const jobId = queued.data.job_id as string;
+      if (!jobId) throw new Error("The upload job was not queued.");
+      let completed = false;
+      for (let attempt = 0; attempt < 400; attempt += 1) {
+        await new Promise(resolve => window.setTimeout(resolve, 1500));
+        const job = await api.get("/api/jobs/" + encodeURIComponent(jobId));
+        if (job.data.status === "completed") {
+          completed = true;
+          setNotice("Imported " + job.data.rows + " readings. Dashboard analytics are refreshed.");
+          await refresh();
+          break;
+        }
+        if (job.data.status === "failed") throw new Error(job.data.error || "The background import failed.");
+      }
+      if (!completed) throw new Error("Import is taking longer than expected. Refresh and check the job status.");
     } catch (e: any) {
       setError(
-        e?.response?.data?.detail?.errors?.join(" ") ||
+        e?.message || e?.response?.data?.detail?.errors?.join(" ") ||
         "Upload failed. Check the required columns and file format."
       );
     } finally {
