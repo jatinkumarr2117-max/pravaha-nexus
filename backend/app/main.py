@@ -267,12 +267,13 @@ def readiness():
 @app.post("/api/demo/load")
 def load_demo():
     global DATA, DATA_SOURCE, _OVERVIEW_CACHE, _DEMO_CACHE_UPDATED_AT
-    ensure_synthetic_seed(days=90)
-    DATA, _DEMO_CACHE_UPDATED_AT = load_synthetic_frame()
-    DATA_SOURCE = "synthetic demo (daily auto-refresh)"
-    _OVERVIEW_CACHE = None
-    return {"message": "Synthetic demo dataset activated. Scheduled readings are stored separately from uploads.",
-            "rows": len(DATA), "source": DATA_SOURCE}
+    with _DATA_LOCK:
+        ensure_synthetic_seed(days=90)
+        DATA, _DEMO_CACHE_UPDATED_AT = load_synthetic_frame()
+        DATA_SOURCE = "synthetic demo (daily auto-refresh)"
+        _OVERVIEW_CACHE = None
+        return {"message": "Synthetic demo dataset activated. Scheduled readings are stored separately from uploads.",
+                "rows": len(DATA), "source": DATA_SOURCE}
 
 @app.post("/api/demo/activate")
 def activate_demo():
@@ -285,9 +286,10 @@ def advance_demo_data(request: Request):
     supplied = request.headers.get("X-PRAVAHA-Cron-Token", "")
     if len(expected) < 32 or not supplied or not hmac.compare_digest(expected, supplied):
         raise HTTPException(404, "Scheduled data endpoint is unavailable.")
-    inserted = ensure_synthetic_seed(days=90)
     global _OVERVIEW_CACHE
-    _OVERVIEW_CACHE = None
+    with _DATA_LOCK:
+        inserted = ensure_synthetic_seed(days=90)
+        _OVERVIEW_CACHE = None
     return {"message": "Synthetic demo readings advanced.", "inserted_rows": inserted,
             "dataset": demo_status()}
 
