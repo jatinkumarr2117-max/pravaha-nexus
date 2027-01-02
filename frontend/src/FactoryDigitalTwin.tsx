@@ -82,7 +82,8 @@ function makeLabel(text: string, color = "#dffcf3") {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
-  sprite.scale.set(3.25, 0.75, 1);
+  // Compact equipment tags keep the plant readable without turning the floor into a wall of labels.
+  sprite.scale.set(2.35, 0.48, 1);
   return sprite;
 }
 
@@ -179,7 +180,7 @@ function buildMachine(machine: Machine, index: number, position: THREE.Vector3, 
   group.add(beacon);
 
   const label = makeLabel(machine.machine, hasAlert ? "#ffd18a" : "#dffcf3");
-  label.position.set(0, 3.45, 0);
+  label.position.set(0, 3.05, 0);
   group.add(label);
   return group;
 }
@@ -303,6 +304,54 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     addBox(scene, [0.16, 0.12, depth], [-width / 2 - 0.16, 0.16, 0], curb);
     addBox(scene, [0.16, 0.12, depth], [width / 2 + 0.16, 0.16, 0], curb);
 
+    // Architectural steel frame: open-sided factory hall with portal columns and roof trusses.
+    // The roof is intentionally open so the equipment remains visible from the isometric camera.
+    const frameSteel = standard(0x425d5b, 0.72, 0.3);
+    const frameHighlight = standard(0x9db7a9, 0.62, 0.34);
+    const frameXs = [-halfW + 0.45, halfW - 0.45];
+    const frameZs: number[] = [];
+    for (let z = -halfD + 0.35; z <= halfD - 0.1; z += 4.4) frameZs.push(z);
+    if (frameZs[frameZs.length - 1] < halfD - 0.3) frameZs.push(halfD - 0.35);
+    frameXs.forEach(x => {
+      frameZs.forEach(z => {
+        addBox(scene, [0.2, 6.15, 0.2], [x, 3.15, z], frameSteel);
+        addBox(scene, [0.34, 0.12, 0.34], [x, 0.24, z], frameHighlight);
+        addBox(scene, [0.36, 0.12, 0.36], [x, 6.22, z], frameHighlight);
+      });
+      addBox(scene, [0.2, 0.2, depth + 0.25], [x, 6.2, 0], frameSteel);
+    });
+    frameZs.forEach(z => {
+      addBox(scene, [width + 0.2, 0.2, 0.2], [0, 6.2, z], frameSteel);
+      // Angled portal braces make the structure read as a real steel-framed shed.
+      for (const side of [-1, 1]) {
+        const brace = addBox(scene, [0.13, 2.25, 0.13], [side * (halfW - 1.15), 5.05, z], frameHighlight);
+        brace.rotation.z = side * -0.48;
+      }
+    });
+
+    // Roof purlins and translucent skylight strips add scale without hiding the machinery.
+    for (let x = -halfW + 1.1; x < halfW - 0.5; x += 2.7) {
+      addBox(scene, [0.09, 0.09, depth + 0.1], [x, 6.42, 0], frameSteel);
+    }
+    const skylightMaterial = new THREE.MeshStandardMaterial({
+      color: 0x9bd8c5, metalness: 0.12, roughness: 0.22, transparent: true, opacity: 0.13,
+      emissive: 0x1c5947, emissiveIntensity: 0.12, side: THREE.DoubleSide
+    });
+    for (const x of [-halfW * 0.42, 0, halfW * 0.42]) {
+      const skylight = new THREE.Mesh(new THREE.PlaneGeometry(1.15, depth - 0.35), skylightMaterial);
+      skylight.rotation.x = -Math.PI / 2;
+      skylight.position.set(x, 6.47, 0);
+      scene.add(skylight);
+    }
+
+    // Raised utility gantry with color-coded pipe supports along the rear service aisle.
+    const gantryZ = -halfD + 0.55;
+    addBox(scene, [width - 1.2, 0.16, 0.16], [0, 4.45, gantryZ], frameSteel);
+    for (let x = -halfW + 1.1; x <= halfW - 1.1; x += 4.2) {
+      addBox(scene, [0.13, 4.1, 0.13], [x, 2.4, gantryZ], frameSteel);
+      addBox(scene, [0.42, 0.1, 0.42], [x, 0.25, gantryZ], frameHighlight);
+    }
+
     // Yellow-painted production bays, like the reference tabletop factory.
     const markingMaterial = new THREE.LineBasicMaterial({ color: 0xf0c65c, transparent: true, opacity: 0.95 });
     const addFloorOutline = (x: number, z: number, w: number, d: number) => {
@@ -371,6 +420,19 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       machineGroups.push(group);
     });
     machineGroupsRef.current = machineGroups;
+
+    // A marked loading / service apron gives the plant a more believable operational edge.
+    const apron = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(5.8, width * 0.34), 2.1),
+      new THREE.MeshStandardMaterial({ color: 0x33484a, roughness: 0.92, metalness: 0.08 })
+    );
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.set(0, 0.115, halfD - 1.0);
+    scene.add(apron);
+    const apronStripe = standard(0xd8b45f, 0.18, 0.72);
+    for (let x = -2.3; x <= 2.3; x += 0.58) {
+      addBox(scene, [0.28, 0.025, 0.07], [x, 0.14, halfD - 1.0], apronStripe);
+    }
 
     // Visible utility infrastructure: storage tanks and an electrical transformer sit around the perimeter.
     const tankSteel = standard(0x9db6b8, 0.58, 0.28);
@@ -582,7 +644,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
         .nx-twin-real3d .nx-twin-canvas-top{display:flex;justify-content:space-between;gap:12px;padding:12px 15px;border-bottom:1px solid #ffffff12;color:#9ac7bb;font-size:9px;font-weight:800;letter-spacing:1px}
         .nx-twin-real3d .nx-twin-canvas-top span:first-child{display:flex;align-items:center;gap:7px}
         .nx-twin-real3d .nx-twin-canvas-top span:last-child{color:#6e9290}
-        .nx-twin-real3d .nx-twin-scene{height:540px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#253e43 0%,#12272e 58%,#091820 100%)}
+        .nx-twin-real3d .nx-twin-scene{height:570px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#294b45 0%,#142b2b 52%,#08191c 100%)}
         .nx-twin-real3d .nx-twin-canvas{box-shadow:0 22px 60px rgba(0,0,0,.18),inset 0 1px 0 #ffffff0b}
         .nx-twin-real3d .nx-twin-scene:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(3,14,17,.04),transparent 58%,rgba(3,14,17,.22))}
         .nx-twin-real3d .nx-twin-scene-tools{box-shadow:0 12px 35px #0005}
