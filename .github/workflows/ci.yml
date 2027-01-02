@@ -1,7 +1,7 @@
 name: PRAVAHA NEXUS CI
 on:
   push:
-    branches: [main, "design/command-centre-2.0", "deployment/neon-render"]
+    branches: [main, "design/command-centre-2.0", "deployment/neon-render", "feat/detective-proof-and-multiresource-demo"]
   pull_request:
     branches: [main, "design/command-centre-2.0"]
 jobs:

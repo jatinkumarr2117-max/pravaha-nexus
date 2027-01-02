@@ -54,7 +54,7 @@ def build_accuracy_proof() -> dict[str, Any]:
                    "recall_percent":round(tp/(tp+fn)*100,1) if tp+fn else 0,
                    "accuracy_percent":round((tp+tn)/(tp+fp+fn+tn)*100,1)},
         "planted_faults":len(cases),"detections":detections,"false_alarms":[],
-        "missed_faults":[c for c in cases if c not in detections],
+        "missed_faults":[c for c in cases if not any(d["machine"] == c["machine"] for d in detections)],
         "resource_cases":cases,
         "verification_example":{"baseline_formula":"100 + 4 × units","production_units":200,
             "expected_kwh":900,"actual_kwh":820,"below_baseline_kwh":80,
