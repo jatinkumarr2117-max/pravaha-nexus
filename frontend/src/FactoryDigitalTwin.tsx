@@ -27,6 +27,10 @@ function TwinScene({ machines, alerts, selected, onSelect, reset }: { machines: 
     const camera = new THREE.OrthographicCamera(-10, 10, 7, -7, 0.1, 200);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
+    controls.dampingFactor = 0.075;
+    controls.rotateSpeed = 0.55;
+    controls.zoomSpeed = 0.65;
+    controls.panSpeed = 0.65;
     controls.enablePan = true;
     controls.minZoom = 0.65; controls.maxZoom = 2.8;
     controls.maxPolarAngle = Math.PI / 2.25;
@@ -70,6 +74,44 @@ function TwinScene({ machines, alerts, selected, onSelect, reset }: { machines: 
     }
     box(scene,width,.16,.12,0,.12,-depth/2,metal);
     box(scene,.12,.16,depth,-width/2,.12,0,metal);
+    // Camera-facing equipment labels remain readable while orbiting.
+    const labelTextures: THREE.Texture[] = [];
+    const labelMaterials: THREE.SpriteMaterial[] = [];
+    const makeLabel = (name: string, signal: boolean) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512; canvas.height = 112;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#10251f";
+      ctx.beginPath(); ctx.roundRect(4, 4, 504, 104, 22); ctx.fill();
+      ctx.strokeStyle = signal ? "#e9a347" : "#52d9aa"; ctx.lineWidth = 5; ctx.stroke();
+      ctx.fillStyle = signal ? "#e9a347" : "#52d9aa";
+      ctx.beginPath(); ctx.arc(36, 56, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f1fff7"; ctx.font = "bold 32px Arial";
+      ctx.textBaseline = "middle"; ctx.fillText(name, 62, 56, 425);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace; labelTextures.push(texture);
+      const material = new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true });
+      labelMaterials.push(material);
+      const label = new THREE.Sprite(material); label.scale.set(2.65, .58, 1);
+      label.renderOrder = 10; return label;
+    };
+    // Utility pipes follow the rear edge of the plant, with visible joints.
+    const pipe = (a: THREE.Vector3, b: THREE.Vector3, radius: number, material: THREE.Material) => {
+      const delta = b.clone().sub(a);
+      const g = new THREE.CylinderGeometry(radius, radius, delta.length(), 16);
+      geometries.push(g);
+      const mesh = new THREE.Mesh(g, material);
+      mesh.position.copy(a).add(b).multiplyScalar(.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), delta.normalize());
+      mesh.castShadow = true; scene.add(mesh);
+    };
+    const rearZ = -depth/2 + .32;
+    pipe(new THREE.Vector3(-width/2+.3,.38,rearZ),new THREE.Vector3(width/2-.3,.38,rearZ),.11,metal);
+    pipe(new THREE.Vector3(-width/2+.3,.38,rearZ+.3),new THREE.Vector3(width/2-.3,.38,rearZ+.3),.075,gold);
+    for(let i=0;i<cols;i++){
+      const x=(i-(cols-1)/2)*3.5;
+      pipe(new THREE.Vector3(x,.38,rearZ),new THREE.Vector3(x,.38,rearZ+.48),.085,metal);
+    }
     const pickables: THREE.Object3D[] = [];
     const bases: THREE.Mesh[] = [];
     machines.forEach((machine,i) => {
@@ -98,6 +140,8 @@ function TwinScene({ machines, alerts, selected, onSelect, reset }: { machines: 
       }
       cylinder(group,.09,.35,.9,.58,.65,metal);
       cylinder(group,.13,.12,.9,.81,.65,signal?amber:green);
+      const label = makeLabel(machine.machine, signal);
+      label.position.set(0, 2.35, 0); group.add(label);
       group.traverse(o=>{ if(o instanceof THREE.Mesh){o.userData.asset=i;pickables.push(o);} });
     });
     const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
@@ -127,7 +171,7 @@ function TwinScene({ machines, alerts, selected, onSelect, reset }: { machines: 
       if(current!==previous){bases.forEach((b,i)=>{const m=b.material as THREE.MeshStandardMaterial; m.emissive.setHex(i===current?0x0b4935:0x000000);});previous=current;}
       controls.update();renderer.render(scene,camera);
     };animate();
-    return ()=>{cancelAnimationFrame(frame);observer.disconnect();controls.dispose();renderer.domElement.removeEventListener("pointerdown",down);renderer.domElement.removeEventListener("pointerup",up);geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());renderer.dispose();renderer.domElement.remove();el.textContent="";};
+    return ()=>{cancelAnimationFrame(frame);observer.disconnect();controls.dispose();renderer.domElement.removeEventListener("pointerdown",down);renderer.domElement.removeEventListener("pointerup",up);geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());labelTextures.forEach(t=>t.dispose());labelMaterials.forEach(m=>m.dispose());renderer.dispose();renderer.domElement.remove();el.textContent="";};
   },[machines,alerts,reset]);
   return <div ref={host} className="nt-scene" aria-label="Interactive 3D factory model. Drag to orbit, scroll to zoom, select equipment to inspect." />;
 }
@@ -147,7 +191,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       .nt-layout{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:14px;margin-top:18px}
       .nt-stage,.nt-info{border:1px solid var(--nt-line);border-radius:16px;overflow:hidden;background:var(--nt-bg)}
       .nt-stage{background:radial-gradient(ellipse at 50% 40%,#365347,#101c17 75%);position:relative}
-      .nt-scene{height:420px;width:100%;touch-action:none;display:block}
+      .nt-scene{height:clamp(420px,48vw,620px);width:100%;touch-action:none;display:block}
       .nt-scene canvas{display:block;width:100%;height:100%;cursor:grab}
       .nt-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;color:#d3e8d9;font-size:10px;letter-spacing:.5px}
       .nt-tools button,.nt-assets button{border:1px solid var(--nt-line);border-radius:8px;background:var(--nt-bg);color:var(--nt-text);padding:8px 12px;cursor:pointer}
@@ -166,7 +210,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       <div className="nt-stage">
         <div className="nt-tools"><span><Maximize2 size={12}/> FACILITY VIEW</span><button onClick={()=>setReset(v=>v+1)}><RotateCcw size={13}/> Reset view</button></div>
         {machines.length ? <TwinScene machines={machines} alerts={alerts} selected={selected} onSelect={setSelected} reset={reset}/> : <p style={{padding:24,color:"#d3e8d9"}}>Load factory data to populate the model.</p>}
-        <div className="nt-tools">Drag to rotate · Scroll to zoom · Select equipment</div>
+        <div className="nt-tools">Drag to rotate · Scroll to zoom · Select equipment by name</div>
       </div>
       <aside className="nt-info">{active ? <>
         <span className="nt-badge">{hasSignal(active)?"Active signal":"Normal"}</span>
