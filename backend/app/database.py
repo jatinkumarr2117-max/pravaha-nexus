@@ -72,6 +72,14 @@ def connect() -> Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=10)
     connection.row_factory = sqlite3.Row
+    # Better concurrent local development behaviour and less disk-sync overhead.
+    # WAL keeps readers available while a writer commits; busy_timeout avoids
+    # immediate "database is locked" failures under overlapping API requests.
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.execute("PRAGMA synchronous=NORMAL")
+    connection.execute("PRAGMA temp_store=MEMORY")
+    connection.execute("PRAGMA cache_size=-32000")
+    connection.execute("PRAGMA busy_timeout=10000")
     return Connection(connection)
 
 @contextmanager
