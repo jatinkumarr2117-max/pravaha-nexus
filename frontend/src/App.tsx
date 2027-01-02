@@ -125,6 +125,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [selectedMachine, setSelectedMachine] = useState("Compressor 01");
   const [investigation, setInvestigation] = useState<any>(null);
   const [investigating, setInvestigating] = useState(false);
+  const [detectiveProof, setDetectiveProof] = useState<any>(null);
+  const [proofBusy, setProofBusy] = useState(false);
   const [recommendationItems, setRecommendationItems] = useState<any[]>([]);
   const [baseline, setBaseline] = useState<any>(null);
   const [verification, setVerification] = useState<any>(null);
@@ -220,6 +222,19 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       setError("Could not compare the active dataset with this baseline.");
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const loadDetectiveProof = async () => {
+    setProofBusy(true);
+    setError("");
+    try {
+      const r = await api.get("/api/demo/detective-proof");
+      setDetectiveProof(r.data);
+    } catch {
+      setError("Could not load the synthetic fault-detection proof.");
+    } finally {
+      setProofBusy(false);
     }
   };
 
@@ -1065,6 +1080,43 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                         </div>
                       </div>
 
+                      <div className="nx-result-block" style={{ marginBottom: 22 }}>
+                        <div className="nx-result-summary"><ShieldCheck size={17}/> How the Detective reasons</div>
+                        <p>Rules collect measurable evidence first. The optional LLM explains those findings; it cannot create or change detections. If the model API is unavailable, a plain-language fallback is shown.</p>
+                        <button className="nx-secondary" onClick={() => void loadDetectiveProof()} disabled={proofBusy}>
+                          {proofBusy ? "Running fault-injection proof…" : "Run accuracy proof"} <BarChart3 size={15}/>
+                        </button>
+                        {detectiveProof && (
+                          <div className="nx-result-block">
+                            <div className="nx-result-summary">SIMULATED FAULT-INJECTION RESULTS — not field accuracy</div>
+                            <div className="nx-simulation-results">
+                              <div><small>PLANTED FAULTS</small><b>{detectiveProof.planted_faults}</b></div>
+                              <div><small>DETECTED</small><b>{detectiveProof.confusion.true_positives}</b></div>
+                              <div><small>FALSE ALARMS</small><b>{detectiveProof.confusion.false_positives}</b></div>
+                              <div><small>MISSED</small><b>{detectiveProof.confusion.false_negatives}</b></div>
+                            </div>
+                            <p>Precision {detectiveProof.metrics.precision_percent}% · Recall {detectiveProof.metrics.recall_percent}% · Accuracy {detectiveProof.metrics.accuracy_percent}%</p>
+                            <small>{detectiveProof.method}</small>
+                            {detectiveProof.resource_cases.map((item: any) => (
+                              <article className="nx-hypothesis" key={item.machine}>
+                                <div className="nx-hypothesis-head"><b>{item.machine} · {item.resource}</b><span>{item.status}</span></div>
+                                <p>Normal {item.normal} {item.unit} → planted fault {item.fault} {item.unit}</p>
+                              </article>
+                            ))}
+                            <article className="nx-hypothesis">
+                              <b>Baseline verification example</b>
+                              <p>{detectiveProof.verification_example.baseline_formula}: 200 units = {detectiveProof.verification_example.expected_kwh} kWh. Actual {detectiveProof.verification_example.actual_kwh} kWh = {detectiveProof.verification_example.below_baseline_kwh} kWh below baseline.</p>
+                              <small>{detectiveProof.verification_example.label}</small>
+                            </article>
+                            <article className="nx-hypothesis">
+                              <b>Demo story · {detectiveProof.story.machine}</b>
+                              <p>OFF draw {detectiveProof.story.initial_electricity_kwh} kWh → engineer confirms {detectiveProof.story.engineer_confirmed_cause} → post-action {detectiveProof.story.post_action_electricity_kwh} kWh.</p>
+                              <small>{detectiveProof.story.qualification}</small>
+                            </article>
+                          </div>
+                        )}
+                      </div>
+
                       <div className="nx-control-row">
                         <label>
                           SELECT MACHINE
@@ -1099,6 +1151,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                             <ShieldCheck size={17} />
                             {investigation.summary}
                           </div>
+                          <article className="nx-hypothesis">
+                            <b>Detective explanation · {investigation.explanation_source === "llm" ? "LLM" : "plain fallback"}</b>
+                            <p>{investigation.explanation}</p>
+                          </article>
 
                           {investigation.hypotheses?.length ? (
                             investigation.hypotheses.map(
