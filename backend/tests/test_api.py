@@ -36,6 +36,7 @@ def test_demo_load_and_overview():
     data = client.get("/api/analytics/overview").json()
     assert data["kpis"]["electricity_kwh"] > 0
     assert "alerts" in data
+    assert data["analysis_window"]["start"] <= data["analysis_window"]["end"]
 
 def test_demo_contains_idle_energy_signal():
     result = analyze(demo_data(5))
