@@ -22,8 +22,6 @@ def test_daily_demo_store_seeds_and_advances_idempotently(tmp_path, monkeypatch)
 
 
 def test_dashboard_window_is_bounded_without_deleting_history(tmp_path, monkeypatch):
-    from datetime import timedelta
-
     monkeypatch.setenv("PRAVAHA_AUTH_DB", str(tmp_path / "window.sqlite3"))
     today = date.today()
     seeded = ensure_seed(days=120, today=today)
