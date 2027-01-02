@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.intelligence import investigate, recommendations
 from app.verification import create_baseline, compare_with_baseline, verification_history
@@ -15,7 +16,9 @@ from app.auth import AuthMiddleware, router as auth_router
 from app.database import session as db_session, USE_POSTGRES
 from app.demo_store import ensure_seed as ensure_synthetic_seed, load_frame as _load_synthetic_frame, get_updated_at as get_synthetic_updated_at
 from app.uploaded_store import (replace_dataset as persist_uploaded_dataset,
-                                load_frame as load_uploaded_frame, page_readings)
+                                load_frame as load_uploaded_frame, page_readings, metadata as uploaded_metadata)
+from app.analytics_store import aggregate_overview
+from app.background_jobs import enqueue_upload, get_job, start_worker
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
@@ -27,11 +30,16 @@ app.add_middleware(CORSMiddleware, allow_origins=list(dict.fromkeys(_origins)),
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 app.include_router(auth_router)
 
+@app.on_event("startup")
+def _start_upload_worker():
+    start_worker()
+
 REQUIRED = {"timestamp", "department", "machine", "electricity_kwh", "water_liters",
             "fuel_kg", "production_output", "operating_status", "temperature_c"}
 DATA: pd.DataFrame | None = None
 DATA_SOURCE = "synthetic demo"
 _DEMO_CACHE_UPDATED_AT: str | None = None
+_UPLOAD_CACHE_UPDATED_AT: str | None = None
 # Per-process caches: avoid re-reading and JSON-decoding the full dataset from Neon
 # and re-running the complete pandas analysis for every dashboard/API request.
 _OVERVIEW_CACHE: dict[str, Any] | None = None
@@ -82,10 +90,10 @@ def _persist_dataset(frame: pd.DataFrame, source: str) -> dict[str, Any]:
     return persist_uploaded_dataset(frame, source)
 
 def _restore_dataset() -> bool:
-    global DATA, DATA_SOURCE
-    frame, _ = load_uploaded_frame(lookback_days=_analytics_lookback_days())
+    global DATA, DATA_SOURCE, _UPLOAD_CACHE_UPDATED_AT
+    frame, version = load_uploaded_frame(lookback_days=_analytics_lookback_days())
     if frame is not None:
-        DATA, DATA_SOURCE = frame, "uploaded"
+        DATA, DATA_SOURCE, _UPLOAD_CACHE_UPDATED_AT = frame, "uploaded", version
         return True
 
     # Backward-compatible one-time migration for installations that still have
@@ -104,8 +112,12 @@ def _restore_dataset() -> bool:
     return DATA is not None
 
 def _active_data() -> pd.DataFrame:
-    global DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT
+    global DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT, _UPLOAD_CACHE_UPDATED_AT
     if DATA is not None and DATA_SOURCE == "uploaded":
+        meta = uploaded_metadata()
+        version = meta["updated_at"] if meta else None
+        if version and version != _UPLOAD_CACHE_UPDATED_AT:
+            DATA, _UPLOAD_CACHE_UPDATED_AT = load_uploaded_frame(lookback_days=_analytics_lookback_days())
         return DATA
     if DATA is not None and DATA_SOURCE.startswith("synthetic demo"):
         updated_at = get_synthetic_updated_at()
@@ -333,13 +345,10 @@ def demo_status():
 
 @app.post("/api/data/upload")
 async def upload_data(file: UploadFile = File(...)):
-    global DATA, DATA_SOURCE
     name = (file.filename or "").lower()
     if not name.endswith((".csv", ".xlsx")):
         raise HTTPException(415, "Upload a .csv or .xlsx file.")
     max_bytes, max_rows = _upload_limits()
-    # UploadFile is spooled by Starlette, but read() without a limit would still
-    # copy an arbitrarily large upload into this worker's RAM.
     raw = await file.read(max_bytes + 1)
     if len(raw) > max_bytes:
         raise HTTPException(413, f"Upload exceeds the {max_bytes // (1024 * 1024)} MB limit. Split the dataset into smaller files.")
@@ -352,15 +361,21 @@ async def upload_data(file: UploadFile = File(...)):
     errors = validate_frame(frame)
     if errors:
         raise HTTPException(422, detail={"errors": errors})
-    global _OVERVIEW_CACHE
-    with _DATA_LOCK:
-        saved = _persist_dataset(frame, "uploaded")
-        DATA, _ = load_uploaded_frame(lookback_days=_analytics_lookback_days())
-        DATA_SOURCE = "uploaded"
-        _OVERVIEW_CACHE = None
-    return {"message": "Dataset accepted and saved in indexed reading storage.",
-            "rows": saved["rows"], "analysis_rows": len(DATA) if DATA is not None else 0,
-            "source": DATA_SOURCE}
+    queued = enqueue_upload(frame, "uploaded")
+    return JSONResponse(status_code=202, content={
+        "message": "Upload validated and queued for background activation.",
+        "job_id": queued["job_id"], "rows": queued["rows"], "status": "queued",
+        "source": "uploaded"
+    })
+
+
+@app.get("/api/jobs/{job_id}")
+def get_background_job(job_id: str):
+    job = get_job(job_id)
+    if job is None:
+        raise HTTPException(404, "Background job not found.")
+    return job
+
 
 @app.get("/api/data/readings")
 def get_uploaded_readings(start: str | None = None, end: str | None = None,
@@ -385,7 +400,10 @@ def overview():
                 frame = DATA
                 _OVERVIEW_CACHE = None
         if _OVERVIEW_CACHE is None:
-            _OVERVIEW_CACHE = analyze(frame)
+            result = analyze(frame)
+            source_table = "factory_uploaded_readings" if DATA_SOURCE == "uploaded" else "factory_demo_readings"
+            result.update(aggregate_overview(source_table, _analytics_lookback_days()))
+            _OVERVIEW_CACHE = result
         return _OVERVIEW_CACHE
 
 @app.get("/api/alerts")
