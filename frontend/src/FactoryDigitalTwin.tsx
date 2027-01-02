@@ -258,9 +258,20 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     const rimLight = new THREE.PointLight(0x36c9ad, 65, 38);
     rimLight.position.set(-12, 8, -8);
     scene.add(rimLight);
-    const fillLight = new THREE.PointLight(0x4c8fe8, 28, 32);
+    const fillLight = new THREE.PointLight(0x4c8fe8, 18, 34);
     fillLight.position.set(12, 6, 10);
     scene.add(fillLight);
+
+    // Warm overhead work-light: a soft industrial key light that adds shape to the equipment.
+    const overheadSpot = new THREE.SpotLight(0xffd9aa, 30, 58, Math.PI / 4.8, 0.62, 1.35);
+    overheadSpot.position.set(-9, 17, 11);
+    overheadSpot.target.position.set(0, 0, 0);
+    scene.add(overheadSpot, overheadSpot.target);
+
+    // Emerald sweep light: travels slowly across the production bays as a restrained visual accent.
+    const emeraldSweep = new THREE.PointLight(0x35d6ad, 24, 27, 2);
+    emeraldSweep.position.set(-10, 4.2, -2);
+    scene.add(emeraldSweep);
 
     const cols = Math.min(4, Math.max(1, machines.length));
     const rows = Math.max(1, Math.ceil(machines.length / 4));
@@ -304,6 +315,29 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     };
     const halfW = width / 2;
     const halfD = depth / 2;
+
+    // Fine airborne dust catches the factory lights without obscuring equipment or labels.
+    const dustCount = 84;
+    const dustPositions = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i += 1) {
+      const seed = i + 1;
+      dustPositions[i * 3] = ((seed * 37) % 101) / 101 * width - halfW;
+      dustPositions[i * 3 + 1] = 0.7 + ((seed * 19) % 37) / 10;
+      dustPositions[i * 3 + 2] = ((seed * 53) % 103) / 103 * depth - halfD;
+    }
+    const dustGeometry = new THREE.BufferGeometry();
+    dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
+    const dustMaterial = new THREE.PointsMaterial({
+      color: 0xb7f4df,
+      size: 0.055,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      sizeAttenuation: true
+    });
+    const dust = new THREE.Points(dustGeometry, dustMaterial);
+    dust.name = "subtle-industrial-atmosphere";
+    scene.add(dust);
 
     // Narrow access lane and dashed center markings keep the equipment layout legible.
     const laneMaterial = new THREE.MeshBasicMaterial({ color: 0x34484b, transparent: true, opacity: 0.72 });
@@ -412,6 +446,17 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     const animate = () => {
       frame = window.requestAnimationFrame(animate);
       const elapsed = clock.getElapsedTime();
+      // Move the emerald accent light along the floor, creating a slow, calm scan.
+      emeraldSweep.position.x = Math.sin(elapsed * 0.16) * halfW * 0.72;
+      emeraldSweep.position.z = Math.cos(elapsed * 0.12) * halfD * 0.42;
+      dust.rotation.y = elapsed * 0.004;
+      const dustAttribute = dust.geometry.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < dustCount; i += 1) {
+        const baseY = 0.7 + (((i + 1) * 19) % 37) / 10;
+        dustAttribute.array[i * 3 + 1] = baseY + Math.sin(elapsed * 0.55 + i * 0.7) * 0.16;
+      }
+      dustAttribute.needsUpdate = true;
+
       machineGroups.forEach((group, index) => {
         group.traverse(object => {
           if (object.userData.isStatusBeacon && object instanceof THREE.Mesh) {
@@ -442,8 +487,8 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       controls.dispose();
       scene.traverse(object => {
-        if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Sprite) && !(object instanceof THREE.Line)) return;
-        if (object instanceof THREE.Mesh || object instanceof THREE.Line) object.geometry.dispose();
+        if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Sprite) && !(object instanceof THREE.Line) && !(object instanceof THREE.Points)) return;
+        if (object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points) object.geometry.dispose();
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.forEach(material => {
           const map = (material as THREE.Material & { map?: THREE.Texture }).map;
@@ -522,16 +567,16 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       <style>{`
         .nx-twin-real3d .nx-twin-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}
         .nx-twin-real3d .nx-twin-heading h2{margin:8px 0 5px}
-        .nx-twin-real3d .nx-twin-heading p{margin:0;max-width:650px;color:var(--text-secondary,#93a6a6);font-size:13px}
+        .nx-twin-real3d .nx-twin-heading p{margin:0;max-width:650px;color:#52675d;font-size:13px}
         .nx-twin-real3d .nx-twin-eyebrow{display:flex;align-items:center;gap:8px;color:#64d7b1;font-size:10px;font-weight:800;letter-spacing:1.4px}
         .nx-twin-real3d .nx-twin-eyebrow span{width:7px;height:7px;border-radius:50%;background:#53d5a8;box-shadow:0 0 12px #53d5a8}
         .nx-twin-real3d .nx-twin-status{display:flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid #2a75624d;border-radius:9px;background:#0d302a;color:#75dfbd;font-size:10px;font-weight:800;white-space:nowrap}
         .nx-twin-real3d .nx-twin-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
-        .nx-twin-real3d .nx-twin-metrics>div{display:grid;grid-template-columns:22px 1fr;gap:2px 8px;padding:12px;border:1px solid var(--border-color,rgba(130,160,160,.16));border-radius:12px;background:var(--surface-secondary,rgba(255,255,255,.025))}
+        .nx-twin-real3d .nx-twin-metrics>div{display:grid;grid-template-columns:22px 1fr;gap:2px 8px;padding:13px;border:1px solid #d4e1da;border-radius:12px;background:linear-gradient(145deg,#fbfdfb,#f0f6f2);box-shadow:0 8px 22px rgba(22,54,39,.055),inset 0 1px 0 #fff}
         .nx-twin-real3d .nx-twin-metrics svg{grid-row:span 2;color:#5ed0ae}
-        .nx-twin-real3d .nx-twin-metrics span{font-size:10px;color:#b8cbc6;font-weight:700}
-        .nx-twin-real3d .nx-twin-metrics b{font-size:17px;color:#f4fff9;font-weight:850;letter-spacing:.15px;font-variant-numeric:tabular-nums;text-shadow:0 1px 0 #000,0 0 14px rgba(72,220,178,.22)}
-        .nx-twin-real3d .nx-twin-resource-list b,.nx-twin-real3d .nx-twin-resource-list strong{color:#f4fff9!important;font-weight:800;text-shadow:0 1px 0 #000}
+        .nx-twin-real3d .nx-twin-metrics span{font-size:10px;color:#52675d;font-weight:750}
+        .nx-twin-real3d .nx-twin-metrics b{font-size:clamp(16px,1.25vw,19px);color:#102b23;font-weight:850;letter-spacing:.1px;font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum" 1;text-shadow:none;overflow-wrap:anywhere}
+        .nx-twin-real3d .nx-twin-resource-list b,.nx-twin-real3d .nx-twin-resource-list strong{color:#102b23!important;font-weight:850;text-shadow:none}
         .nx-twin-real3d .nx-twin-workspace{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:13px}
         .nx-twin-real3d .nx-twin-canvas{min-width:0;overflow:hidden;border:1px solid rgba(94,190,165,.22);border-radius:16px;background:#09191d}
         .nx-twin-real3d .nx-twin-canvas-top{display:flex;justify-content:space-between;gap:12px;padding:12px 15px;border-bottom:1px solid #ffffff12;color:#9ac7bb;font-size:9px;font-weight:800;letter-spacing:1px}
@@ -546,14 +591,14 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
         .nx-twin-real3d .nx-twin-scene-tools button{display:flex;align-items:center;gap:5px;padding:7px 9px;border:1px solid transparent;border-radius:7px;background:transparent;color:#c6e6dc;font-size:10px;cursor:pointer}
         .nx-twin-real3d .nx-twin-scene-tools button:hover,.nx-twin-real3d .nx-twin-scene-tools button.active{border-color:#5bd3ae55;background:#1a5146;color:#fff}
         .nx-twin-real3d .nx-twin-hint{position:absolute;z-index:2;bottom:13px;left:14px;padding:7px 10px;border:1px solid #ffffff18;border-radius:8px;background:#071b1dcc;color:#8fb7ae;font-size:10px;pointer-events:none}
-        .nx-twin-real3d .nx-twin-inspector{padding:16px;border:1px solid var(--border-color,rgba(130,160,160,.18));border-radius:14px;background:var(--surface-secondary,rgba(255,255,255,.025))}
-        .nx-twin-real3d .nx-twin-inspector-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--text-secondary,#93a6a6);font-size:9px;font-weight:800;letter-spacing:1px}
+        .nx-twin-real3d .nx-twin-inspector{padding:16px;border:1px solid #d4e1da;border-radius:14px;background:linear-gradient(155deg,#fbfdfb,#f1f6f2);box-shadow:0 12px 30px rgba(22,54,39,.055);color:#102b23;color-scheme:light}
+        .nx-twin-real3d .nx-twin-inspector-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#52675d;font-size:9px;font-weight:850;letter-spacing:1px}
         .nx-twin-real3d .nx-twin-inspector-top span:last-child{padding:5px 7px;border-radius:6px;background:#174c3d;color:#83e2bd;font-size:8px}
         .nx-twin-real3d .nx-twin-inspector-top span:last-child.has-alert{background:#50371b;color:#ffd18a}
         .nx-twin-real3d .nx-twin-asset-title{display:flex;gap:11px;align-items:center;margin:22px 0}
         .nx-twin-real3d .nx-twin-asset-title>span{display:grid;place-items:center;width:42px;height:42px;border:1px solid #4bb99844;border-radius:11px;background:#143b34;color:#75dfbd}
-        .nx-twin-real3d .nx-twin-asset-title h3{margin:0 0 4px;color:var(--text-primary,#e6efed);font-size:15px}
-        .nx-twin-real3d .nx-twin-asset-title p{margin:0;color:var(--text-secondary,#93a6a6);font-size:11px}
+        .nx-twin-real3d .nx-twin-asset-title h3{margin:0 0 4px;color:#102b23;font-size:15px;font-weight:800}
+        .nx-twin-real3d .nx-twin-asset-title p{margin:0;color:#52675d;font-size:11px}
         .nx-twin-real3d .nx-twin-asset-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-8px 0 12px}
         .nx-twin-real3d .nx-twin-asset-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:6px 9px;border:1px solid var(--border-color,rgba(130,160,160,.2));border-radius:8px;background:var(--surface-primary,rgba(255,255,255,.035));color:var(--text-primary,#dcebe6);font-size:10px;cursor:pointer;transition:background .18s,border-color .18s,transform .18s}
         .nx-twin-real3d .nx-twin-asset-actions button:hover{border-color:#55c6a4;background:#16483d;transform:translateY(-1px)}
@@ -561,15 +606,15 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
         .nx-twin-real3d .nx-twin-asset-actions>div button{width:30px;padding:5px}
         .nx-twin-real3d .nx-twin-resource-list{display:grid;gap:0}
         .nx-twin-real3d .nx-twin-resource-list>div{display:flex;justify-content:space-between;gap:8px;padding:13px 0;border-bottom:1px solid var(--border-color,rgba(130,160,160,.13))}
-        .nx-twin-real3d .nx-twin-resource-list span{display:flex;align-items:center;gap:7px;color:var(--text-secondary,#93a6a6);font-size:11px}
+        .nx-twin-real3d .nx-twin-resource-list span{display:flex;align-items:center;gap:7px;color:#52675d;font-size:11px;font-weight:650}
         .nx-twin-real3d .nx-twin-resource-list span svg{color:#5ed0ae}
-        .nx-twin-real3d .nx-twin-resource-list b{color:var(--text-primary,#e6efed);font-size:11px;font-variant-numeric:tabular-nums;text-align:right}
+        .nx-twin-real3d .nx-twin-resource-list b{color:#102b23;font-size:12px;font-weight:850;font-variant-numeric:tabular-nums lining-nums;text-align:right;overflow-wrap:anywhere}
         .nx-twin-real3d .nx-twin-share{margin-top:20px}
-        .nx-twin-real3d .nx-twin-share>span{color:var(--text-secondary,#93a6a6);font-size:10px}
+        .nx-twin-real3d .nx-twin-share>span{color:#52675d;font-size:10px;font-weight:650}
         .nx-twin-real3d .nx-twin-share>b{float:right;color:#72dcb9;font-size:11px}
         .nx-twin-real3d .nx-twin-share>div{height:6px;margin-top:9px;overflow:hidden;border-radius:9px;background:#27403e}
         .nx-twin-real3d .nx-twin-share i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#269d7c,#8ce2bd)}
-        .nx-twin-real3d .nx-twin-note{margin-top:20px;padding:10px;border:1px solid #c38d4330;border-radius:9px;background:#a9791910;color:var(--text-secondary,#93a6a6);font-size:9px;line-height:1.55}
+        .nx-twin-real3d .nx-twin-note{margin-top:20px;padding:10px;border:1px solid #e4d5ae;border-radius:9px;background:#fff9e9;color:#5c4a27;font-size:10px;line-height:1.6}
         .nx-twin-real3d .nx-twin-empty{display:grid;place-items:center;min-height:220px;color:var(--text-secondary,#93a6a6);font-size:12px}
         @media(max-width:900px){.nx-twin-real3d .nx-twin-workspace{grid-template-columns:1fr}.nx-twin-real3d .nx-twin-inspector{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.nx-twin-real3d .nx-twin-inspector-top,.nx-twin-real3d .nx-twin-asset-title{grid-column:1/-1}.nx-twin-real3d .nx-twin-note{grid-column:1/-1}}
         @media(max-width:620px){.nx-twin-real3d .nx-twin-heading{flex-direction:column}.nx-twin-real3d .nx-twin-metrics{grid-template-columns:1fr}.nx-twin-real3d .nx-twin-scene{height:390px}.nx-twin-real3d .nx-twin-scene-tools{left:8px;right:8px;top:8px;justify-content:center}.nx-twin-real3d .nx-twin-scene-tools button{padding:6px;font-size:9px}.nx-twin-real3d .nx-twin-canvas-top span:last-child{display:none}.nx-twin-real3d .nx-twin-inspector{display:block}}
