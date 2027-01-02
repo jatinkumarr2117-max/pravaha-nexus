@@ -112,6 +112,9 @@ function TwinScene({ machines, alerts, selected, onSelect, reset }: { machines: 
       const x=(i-(cols-1)/2)*3.5;
       pipe(new THREE.Vector3(x,.38,rearZ),new THREE.Vector3(x,.38,rearZ+.48),.085,metal);
     }
+    const pipeLabel = makeLabel("Utility pipe network", false);
+    pipeLabel.position.set(0, 1.15, rearZ);
+    pipeLabel.scale.set(2.1, .46, 1); scene.add(pipeLabel);
     const pickables: THREE.Object3D[] = [];
     const bases: THREE.Mesh[] = [];
     machines.forEach((machine,i) => {
@@ -140,6 +143,12 @@ function TwinScene({ machines, alerts, selected, onSelect, reset }: { machines: 
       }
       cylinder(group,.09,.35,.9,.58,.65,metal);
       cylinder(group,.13,.12,.9,.81,.65,signal?amber:green);
+      // Add service connections, feet and a raised indicator to each asset.
+      for (const x of [-.88,.88]) for (const z of [-.6,.6]) {
+        box(group,.2,.18,.2,x,.32,z,metal);
+      }
+      cylinder(group,.1,.35,-.85,1.65,-.35,metal);
+      cylinder(group,.16,.12,-.85,1.86,-.35,signal?amber:green);
       const label = makeLabel(machine.machine, signal);
       label.position.set(0, 2.35, 0); group.add(label);
       group.traverse(o=>{ if(o instanceof THREE.Mesh){o.userData.asset=i;pickables.push(o);} });
@@ -184,7 +193,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
   return <section className="nx-twin-panel nt-twin">
     <style>{`
       .nt-twin{--nt-line:#355346;--nt-text:#e9f5ed;--nt-muted:#a7beb0;--nt-bg:#101e18;--nt-accent:#49d6a4;color:var(--nt-text)}
-      .nx-shell[data-theme="light"] .nt-twin{--nt-line:#d0ded3;--nt-text:#20382b;--nt-muted:#536b5d;--nt-bg:#f1f6f0;--nt-accent:#087f5b}
+      .nt-twin:where(html[data-pravaha-theme="light"] *){--nt-line:#d0ded3;--nt-text:#20382b;--nt-muted:#536b5d;--nt-bg:#f1f6f0;--nt-accent:#087f5b}
       .nt-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
       .nt-head h2{margin:5px 0;color:var(--nt-text)} .nt-head p,.nt-note{color:var(--nt-muted);font-size:12px}
       .nt-kicker{font-size:10px;letter-spacing:2px;font-weight:800;color:var(--nt-accent)}
