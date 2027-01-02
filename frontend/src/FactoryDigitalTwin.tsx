@@ -214,12 +214,12 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     if (!host) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x09191d);
-    scene.fog = new THREE.Fog(0x09191d, 30, 68);
+    scene.background = new THREE.Color(0x0a1820);
+    scene.fog = new THREE.Fog(0x0a1820, 42, 90);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(42, host.clientWidth / Math.max(host.clientHeight, 1), 0.1, 150);
-    camera.position.set(17, 16, 20);
+    camera.position.set(14, 13, 17);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -237,11 +237,11 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     renderer.domElement.style.cursor = "grab";
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 1.1, 0);
+    controls.target.set(0, 0.65, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.minDistance = 8;
-    controls.maxDistance = 48;
+    controls.minDistance = 6;
+    controls.maxDistance = 38;
     controls.maxPolarAngle = Math.PI / 2.02;
     controlsRef.current = controls;
 
@@ -264,75 +264,72 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
 
     const cols = Math.min(4, Math.max(1, machines.length));
     const rows = Math.max(1, Math.ceil(machines.length / 4));
-    const width = Math.max(15, cols * 5.2 + 4);
-    const depth = Math.max(12, rows * 4.6 + 5);
-    const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(width, 0.45, depth),
-      standard(palette.floor, 0.25, 0.82)
+    const width = Math.max(12, cols * 4.35 + 3.2);
+    const depth = Math.max(9.5, rows * 3.95 + 3.0);
+
+    // Raised, open-air concrete plant pad inspired by a physical factory scale model.
+    const foundation = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.7, 0.62, depth + 0.7),
+      standard(0x26353a, 0.22, 0.86)
     );
-    floor.position.y = -0.24;
+    foundation.position.y = -0.34;
+    foundation.receiveShadow = true;
+    foundation.castShadow = true;
+    scene.add(foundation);
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.16, depth),
+      standard(0x68777a, 0.18, 0.9)
+    );
+    floor.position.y = 0.02;
     floor.receiveShadow = true;
+    floor.castShadow = true;
     scene.add(floor);
 
-    const grid = new THREE.GridHelper(Math.max(width, depth), Math.ceil(Math.max(width, depth) / 1.2), 0x28675e, 0x21443f);
-    grid.position.y = 0.012;
-    scene.add(grid);
+    // Concrete slab edge and painted safety boundary.
+    const curb = standard(0x9aa7a5, 0.38, 0.62);
+    addBox(scene, [width + 0.35, 0.12, 0.16], [0, 0.16, -depth / 2 - 0.16], curb);
+    addBox(scene, [width + 0.35, 0.12, 0.16], [0, 0.16, depth / 2 + 0.16], curb);
+    addBox(scene, [0.16, 0.12, depth], [-width / 2 - 0.16, 0.16, 0], curb);
+    addBox(scene, [0.16, 0.12, depth], [width / 2 + 0.16, 0.16, 0], curb);
 
-    // Painted logistics lanes and production-bay markings give the floor a readable industrial scale.
-    const laneMaterial = new THREE.MeshBasicMaterial({ color: 0xe5b85f, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
-    const lane = new THREE.Mesh(new THREE.PlaneGeometry(1.15, Math.max(4, depth - 1.8)), laneMaterial);
-    lane.rotation.x = -Math.PI / 2;
-    lane.position.set(0, 0.018, 0);
-    scene.add(lane);
-    const markingMaterial = new THREE.LineBasicMaterial({ color: 0x70b9a5, transparent: true, opacity: 0.62 });
+    // Yellow-painted production bays, like the reference tabletop factory.
+    const markingMaterial = new THREE.LineBasicMaterial({ color: 0xf0c65c, transparent: true, opacity: 0.95 });
     const addFloorOutline = (x: number, z: number, w: number, d: number) => {
       const points = [
-        new THREE.Vector3(x-w/2, 0.026, z-d/2), new THREE.Vector3(x+w/2, 0.026, z-d/2),
-        new THREE.Vector3(x+w/2, 0.026, z+d/2), new THREE.Vector3(x-w/2, 0.026, z+d/2)
+        new THREE.Vector3(x-w/2, 0.115, z-d/2), new THREE.Vector3(x+w/2, 0.115, z-d/2),
+        new THREE.Vector3(x+w/2, 0.115, z+d/2), new THREE.Vector3(x-w/2, 0.115, z+d/2)
       ];
       const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), markingMaterial);
       scene.add(line);
     };
-    const aisleMaterial = new THREE.MeshBasicMaterial({ color: 0x2d756a, transparent: true, opacity: 0.16, side: THREE.DoubleSide });
-    const aisle = new THREE.Mesh(new THREE.PlaneGeometry(width - 2, 1.05), aisleMaterial);
-    aisle.rotation.x = -Math.PI / 2;
-    aisle.position.set(0, 0.02, depth / 2 - 1.05);
-    scene.add(aisle);
-
-    const edgeMaterial = standard(0x3b7770, 0.7, 0.32);
     const halfW = width / 2;
     const halfD = depth / 2;
-    for (const x of [-halfW, halfW]) {
-      for (const z of [-halfD, halfD]) {
-        addBox(scene, [0.24, 4.5, 0.24], [x, 2.1, z], edgeMaterial);
-      }
-    }
-    for (const z of [-halfD, halfD]) {
-      addBox(scene, [width, 0.18, 0.18], [0, 4.25, z], edgeMaterial);
-    }
-    for (const x of [-halfW, halfW]) {
-      addBox(scene, [0.18, 0.18, depth], [x, 4.25, 0], edgeMaterial);
-    }
 
-    // Open roof trusses keep the machinery visible while making the scene read as a real facility.
-    const trussMaterial = standard(0x50686b, 0.8, 0.3);
-    for (let z = -halfD + 1.5; z <= halfD; z += 4.5) {
-      addBox(scene, [width, 0.13, 0.13], [0, 4.1, z], trussMaterial);
-      addBox(scene, [0.1, 0.65, 0.1], [-halfW + 0.4, 3.75, z], trussMaterial);
-      addBox(scene, [0.1, 0.65, 0.1], [halfW - 0.4, 3.75, z], trussMaterial);
+    // Narrow access lane and dashed center markings keep the equipment layout legible.
+    const laneMaterial = new THREE.MeshBasicMaterial({ color: 0x34484b, transparent: true, opacity: 0.72 });
+    const lane = new THREE.Mesh(new THREE.PlaneGeometry(0.72, depth - 1.1), laneMaterial);
+    lane.rotation.x = -Math.PI / 2;
+    lane.position.set(0, 0.108, 0);
+    scene.add(lane);
+    const dashMaterial = new THREE.MeshBasicMaterial({ color: 0xe9c15a });
+    for (let z = -halfD + 1; z < halfD - 0.4; z += 1.25) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.055, 0.55), dashMaterial);
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(0, 0.12, z);
+      scene.add(dash);
     }
 
     const machineGroups: THREE.Group[] = [];
     machines.forEach((machine, index) => {
       const col = index % 4;
       const row = Math.floor(index / 4);
-      const x = (col - (Math.min(4, machines.length) - 1) / 2) * 5.2;
-      const z = (row - (rows - 1) / 2) * 4.6;
-      addFloorOutline(x, z, 3.65, 3.45);
+      const x = (col - (Math.min(4, machines.length) - 1) / 2) * 4.35;
+      const z = (row - (rows - 1) / 2) * 3.95;
+      addFloorOutline(x, z, 3.25, 3.05);
       // Subtle safety hatching at each equipment bay.
       const bayTag = makeLabel(`BAY ${String(index + 1).padStart(2, "0")}`, "#9ad9c6");
       bayTag.scale.set(1.35, 0.34, 1);
-      bayTag.position.set(x - 1.28, 0.12, z - 1.48);
+      bayTag.position.set(x - 1.05, 0.13, z - 1.28);
       scene.add(bayTag);
 
       const group = buildMachine(machine, index, new THREE.Vector3(x, 0, z), alertMachines.has(machine.machine));
@@ -341,34 +338,54 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     });
     machineGroupsRef.current = machineGroups;
 
-    // Suspended industrial luminaires add depth and a warmer architectural lighting layer.
-    const fixtureMaterial = standard(0x344e50, 0.72, 0.28);
-    const lampMaterial = new THREE.MeshStandardMaterial({ color: 0xc8fff0, emissive: 0x5edbb9, emissiveIntensity: 1.35 });
-    for (let x = -halfW + 2; x <= halfW - 1; x += 5.5) {
-      const rail = addBox(scene, [0.12, 0.12, depth - 2], [x, 3.78, 0], fixtureMaterial);
-      rail.castShadow = false;
-      for (const z of [-halfD + 2, 0, halfD - 2]) {
-        addBox(scene, [1.05, 0.08, 0.32], [x, 3.62, z], lampMaterial);
-        const glow = new THREE.PointLight(0x67d9ba, 8, 9);
-        glow.position.set(x, 3.35, z);
-        scene.add(glow);
-      }
-    }
+    // Visible utility infrastructure: storage tanks and an electrical transformer sit around the perimeter.
+    const tankSteel = standard(0x9db6b8, 0.58, 0.28);
+    const tankDark = standard(0x425b60, 0.62, 0.34);
+    const waterTankX = -halfW + 1.15;
+    const waterTankZ = -halfD + 1.15;
+    addCylinder(scene, 0.62, 0.62, 1.42, [waterTankX, 0.92, waterTankZ], tankSteel, 32);
+    addCylinder(scene, 0.62, 0.62, 0.10, [waterTankX, 1.66, waterTankZ], standard(0x55a9d4, 0.35, 0.22), 32);
+    addCylinder(scene, 0.68, 0.68, 0.08, [waterTankX, 0.22, waterTankZ], tankDark, 32);
+    addCylinder(scene, 0.18, 0.18, 0.16, [waterTankX, 1.78, waterTankZ], tankDark, 20);
 
-    // Utility trunks run around the perimeter and branch into the production bays.
-    const pipeY = 0.78;
+    const fuelX = halfW - 1.15;
+    const fuelZ = halfD - 1.05;
+    addBox(scene, [1.25, 0.16, 0.92], [fuelX, 0.22, fuelZ], tankDark);
+    addCylinder(scene, 0.48, 0.48, 1.55, [fuelX, 0.86, fuelZ], standard(0xc18b2e, 0.58, 0.3), 28, [0, 0, Math.PI / 2]);
+    addCylinder(scene, 0.48, 0.48, 0.08, [fuelX + 0.79, 0.86, fuelZ], standard(0xe4b64d, 0.55, 0.24), 28, [0, 0, Math.PI / 2]);
+    for (const x of [fuelX - 0.42, fuelX + 0.42]) addBox(scene, [0.16, 0.42, 0.78], [x, 0.38, fuelZ], tankDark);
+
+    const transformerX = halfW - 1.1;
+    const transformerZ = -halfD + 1.1;
+    addBox(scene, [1.05, 1.12, 0.92], [transformerX, 0.72, transformerZ], standard(0x71878b, 0.72, 0.36));
+    for (let y = 0.35; y <= 1.1; y += 0.16) {
+      addBox(scene, [0.72, 0.045, 0.98], [transformerX, y, transformerZ], standard(0x344b50, 0.62, 0.4));
+    }
+    addBox(scene, [0.38, 0.28, 0.08], [transformerX, 0.88, transformerZ + 0.5], standard(0x24383d, 0.45, 0.35));
+
+    // Exposed color-coded service pipes run along the slab and branch toward the plant bays.
+    const pipeY = 0.31;
     addPipe(scene, [
-      new THREE.Vector3(-halfW + 0.8, pipeY, -halfD + 0.55),
-      new THREE.Vector3(halfW - 0.8, pipeY, -halfD + 0.55)
-    ], palette.cyan, 0.075);
+      new THREE.Vector3(-halfW + 1.5, pipeY, -halfD + 0.7),
+      new THREE.Vector3(-halfW + 1.5, pipeY, halfD - 0.7),
+      new THREE.Vector3(0, pipeY, halfD - 0.7),
+      new THREE.Vector3(halfW - 1.5, pipeY, halfD - 0.7)
+    ], palette.amber, 0.065);
     addPipe(scene, [
-      new THREE.Vector3(-halfW + 0.8, pipeY + 0.16, halfD - 0.55),
-      new THREE.Vector3(halfW - 0.8, pipeY + 0.16, halfD - 0.55)
-    ], palette.amber, 0.075);
+      new THREE.Vector3(-halfW + 1.5, pipeY + 0.08, -halfD + 0.7),
+      new THREE.Vector3(0, pipeY + 0.08, -halfD + 0.7),
+      new THREE.Vector3(halfW - 1.5, pipeY + 0.08, -halfD + 0.7)
+    ], palette.cyan, 0.055);
     addPipe(scene, [
-      new THREE.Vector3(-halfW + 0.55, pipeY, -halfD + 0.55),
-      new THREE.Vector3(-halfW + 0.55, pipeY, halfD - 0.55)
-    ], palette.teal, 0.06);
+      new THREE.Vector3(-halfW + 1.5, pipeY + 0.04, 0),
+      new THREE.Vector3(halfW - 1.5, pipeY + 0.04, 0)
+    ], palette.teal, 0.045);
+
+    // Frame the complete slab for wide and multi-row datasets.
+    const framingDistance = Math.max(width, depth) * 0.92;
+    camera.position.set(framingDistance, framingDistance * 0.78, framingDistance * 1.02);
+    controls.target.set(0, 0.62, 0);
+    controls.update();
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -466,9 +483,9 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
     if (!camera || !controls) return;
     const target = controls.target.clone();
     const positions = {
-      iso: new THREE.Vector3(17, 16, 20),
-      top: new THREE.Vector3(0, 29, 0.01),
-      front: new THREE.Vector3(0, 8, 27)
+      iso: new THREE.Vector3(14, 13, 17),
+      top: new THREE.Vector3(0, 25, 0.01),
+      front: new THREE.Vector3(0, 7, 23)
     };
     camera.position.copy(target.clone().add(positions[view]));
     controls.update();
@@ -477,7 +494,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
 
   const resetCamera = () => {
     setCameraView("iso");
-    controlsRef.current?.target.set(0, 1.1, 0);
+    controlsRef.current?.target.set(0, 0.62, 0);
   };
 
   const focusAsset = (index = selected) => {
@@ -520,7 +537,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
         .nx-twin-real3d .nx-twin-canvas-top{display:flex;justify-content:space-between;gap:12px;padding:12px 15px;border-bottom:1px solid #ffffff12;color:#9ac7bb;font-size:9px;font-weight:800;letter-spacing:1px}
         .nx-twin-real3d .nx-twin-canvas-top span:first-child{display:flex;align-items:center;gap:7px}
         .nx-twin-real3d .nx-twin-canvas-top span:last-child{color:#6e9290}
-        .nx-twin-real3d .nx-twin-scene{height:590px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#1a4844 0%,#0c2529 48%,#071519 100%)}
+        .nx-twin-real3d .nx-twin-scene{height:540px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#253e43 0%,#12272e 58%,#091820 100%)}
         .nx-twin-real3d .nx-twin-canvas{box-shadow:0 22px 60px rgba(0,0,0,.18),inset 0 1px 0 #ffffff0b}
         .nx-twin-real3d .nx-twin-scene:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(3,14,17,.04),transparent 58%,rgba(3,14,17,.22))}
         .nx-twin-real3d .nx-twin-scene-tools{box-shadow:0 12px 35px #0005}
@@ -555,7 +572,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
         .nx-twin-real3d .nx-twin-note{margin-top:20px;padding:10px;border:1px solid #c38d4330;border-radius:9px;background:#a9791910;color:var(--text-secondary,#93a6a6);font-size:9px;line-height:1.55}
         .nx-twin-real3d .nx-twin-empty{display:grid;place-items:center;min-height:220px;color:var(--text-secondary,#93a6a6);font-size:12px}
         @media(max-width:900px){.nx-twin-real3d .nx-twin-workspace{grid-template-columns:1fr}.nx-twin-real3d .nx-twin-inspector{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.nx-twin-real3d .nx-twin-inspector-top,.nx-twin-real3d .nx-twin-asset-title{grid-column:1/-1}.nx-twin-real3d .nx-twin-note{grid-column:1/-1}}
-        @media(max-width:620px){.nx-twin-real3d .nx-twin-heading{flex-direction:column}.nx-twin-real3d .nx-twin-metrics{grid-template-columns:1fr}.nx-twin-real3d .nx-twin-scene{height:420px}.nx-twin-real3d .nx-twin-scene-tools{left:8px;right:8px;top:8px;justify-content:center}.nx-twin-real3d .nx-twin-scene-tools button{padding:6px;font-size:9px}.nx-twin-real3d .nx-twin-canvas-top span:last-child{display:none}.nx-twin-real3d .nx-twin-inspector{display:block}}
+        @media(max-width:620px){.nx-twin-real3d .nx-twin-heading{flex-direction:column}.nx-twin-real3d .nx-twin-metrics{grid-template-columns:1fr}.nx-twin-real3d .nx-twin-scene{height:390px}.nx-twin-real3d .nx-twin-scene-tools{left:8px;right:8px;top:8px;justify-content:center}.nx-twin-real3d .nx-twin-scene-tools button{padding:6px;font-size:9px}.nx-twin-real3d .nx-twin-canvas-top span:last-child{display:none}.nx-twin-real3d .nx-twin-inspector{display:block}}
         @media(prefers-reduced-motion:reduce){.nx-twin-real3d *{scroll-behavior:auto!important}}
       `}</style>
 
