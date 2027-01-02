@@ -1,0 +1,134 @@
+/* PRAVAHA NEXUS — coordinated light and dark themes */
+:root {
+  color-scheme: light;
+  --nx-bg: #f3f6f1;
+  --nx-surface: #ffffff;
+  --nx-surface-2: #e8efe8;
+  --nx-text: #172820;
+  --nx-muted: #53675b;
+  --nx-border: #d6e1d7;
+  --nx-accent: #087f5b;
+  --nx-accent-soft: #e2f2e9;
+}
+html[data-pravaha-theme="dark"] { color-scheme: dark; background: #080f0d; }
+.nx-theme-toggle {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:38px;padding:0 13px;border:1px solid var(--nx-border);
+  border-radius:11px;background:var(--nx-surface);color:var(--nx-text);
+  font:inherit;font-size:11px;font-weight:750;cursor:pointer;
+  transition:background .22s ease,border-color .22s ease,transform .22s ease;
+}
+.nx-theme-toggle:hover { transform:translateY(-1px);border-color:var(--nx-accent); }
+.nx-theme-toggle svg { color:var(--nx-accent); }
+.nx-shell[data-theme="dark"] {
+  color-scheme:dark;
+  --nx-bg:#080f0d;--nx-surface:#111d19;--nx-surface-2:#182721;
+  --nx-text:#f1f7f3;--nx-muted:#a0b5aa;--nx-border:#294238;
+  --nx-accent:#20c997;--nx-accent-soft:#12372c;
+  background:#080f0d;color:#f1f7f3;
+}
+.nx-shell[data-theme="dark"] .nx-main,
+.nx-shell[data-theme="dark"] .nx-content,
+.nx-shell[data-theme="dark"] .nx-page { background:#080f0d;color:#f1f7f3; }
+.nx-shell[data-theme="dark"] .nx-sidebar,
+.nx-shell[data-theme="dark"] .nx-topbar,
+.nx-shell[data-theme="dark"] .nx-panel,
+.nx-shell[data-theme="dark"] .nx-workbench,
+.nx-shell[data-theme="dark"] .nx-table-panel,
+.nx-shell[data-theme="dark"] .nx-economics,
+.nx-shell[data-theme="dark"] .nx-range-card,
+.nx-shell[data-theme="dark"] .nx-result-block,
+.nx-shell[data-theme="dark"] .nx-hypothesis,
+.nx-shell[data-theme="dark"] .nx-recommendation,
+.nx-shell[data-theme="dark"] .nx-empty-state,
+.nx-shell[data-theme="dark"] .nx-data-upload-card,
+.nx-shell[data-theme="dark"] .nx-data-summary,
+.nx-shell[data-theme="dark"] .nx-search,
+.nx-shell[data-theme="dark"] .nx-table-wrap {
+  background:var(--nx-surface)!important;color:var(--nx-text);
+  border-color:var(--nx-border)!important;
+  box-shadow:0 16px 42px rgba(0,0,0,.18);
+}
+.nx-shell[data-theme="dark"] .nx-workspace,
+.nx-shell[data-theme="dark"] .nx-support-card,
+.nx-shell[data-theme="dark"] .nx-connection,
+.nx-shell[data-theme="dark"] .nx-nav-item:hover,
+.nx-shell[data-theme="dark"] .nx-nav-item.active,
+.nx-shell[data-theme="dark"] .nx-feature-icon,
+.nx-shell[data-theme="dark"] .nx-simulation-results>div {
+  background:var(--nx-surface-2)!important;color:var(--nx-text);border-color:var(--nx-border)!important;
+}
+.nx-shell[data-theme="dark"] h1,.nx-shell[data-theme="dark"] h2,
+.nx-shell[data-theme="dark"] h3,.nx-shell[data-theme="dark"] h4,
+.nx-shell[data-theme="dark"] .nx-panel h3,
+.nx-shell[data-theme="dark"] .nx-workbench h2,
+.nx-shell[data-theme="dark"] .nx-brand b,
+.nx-shell[data-theme="dark"] .nx-workspace b,
+.nx-shell[data-theme="dark"] .nx-support-card b,
+.nx-shell[data-theme="dark"] .nx-economy-total b,
+.nx-shell[data-theme="dark"] .nx-table td,
+.nx-shell[data-theme="dark"] .nx-table td b,
+.nx-shell[data-theme="dark"] .nx-hypothesis b,
+.nx-shell[data-theme="dark"] .nx-recommendation b,
+.nx-shell[data-theme="dark"] .nx-data-upload-card>b {
+  color:var(--nx-text)!important;
+}
+.nx-shell[data-theme="dark"] p,
+.nx-shell[data-theme="dark"] small,
+.nx-shell[data-theme="dark"] .nx-breadcrumb,
+.nx-shell[data-theme="dark"] .nx-nav-label,
+.nx-shell[data-theme="dark"] .nx-nav-item,
+.nx-shell[data-theme="dark"] .nx-panel p,
+.nx-shell[data-theme="dark"] .nx-workbench p,
+.nx-shell[data-theme="dark"] .nx-footnote,
+.nx-shell[data-theme="dark"] .nx-table th,
+.nx-shell[data-theme="dark"] .nx-empty-copy,
+.nx-shell[data-theme="dark"] .nx-connection small {
+  color:var(--nx-muted);
+}
+.nx-shell[data-theme="dark"] .nx-breadcrumb b { color:var(--nx-text); }
+.nx-shell[data-theme="dark"] input:not([type="range"]),
+.nx-shell[data-theme="dark"] select,
+.nx-shell[data-theme="dark"] textarea {
+  color:var(--nx-text)!important;background:#0c1712!important;border-color:var(--nx-border)!important;
+}
+.nx-shell[data-theme="dark"] input::placeholder,
+.nx-shell[data-theme="dark"] textarea::placeholder { color:#82988c; }
+.nx-shell[data-theme="dark"] .nx-table th,
+.nx-shell[data-theme="dark"] .nx-table td { border-color:var(--nx-border)!important; }
+.nx-shell[data-theme="dark"] .nx-table thead,
+.nx-shell[data-theme="dark"] .nx-table tr:hover { background:#182721!important; }
+.nx-shell[data-theme="dark"] .nx-icon-button,
+.nx-shell[data-theme="dark"] .nx-avatar,
+.nx-shell[data-theme="dark"] .nx-secondary,
+.nx-shell[data-theme="dark"] .nx-theme-toggle {
+  background:var(--nx-surface-2);color:var(--nx-text);border-color:var(--nx-border);
+}
+.nx-shell[data-theme="dark"] .nx-primary,
+.nx-shell[data-theme="dark"] .nx-import-button { background:#087f5b;color:#fff;border-color:#20c997; }
+.nx-shell[data-theme="dark"] .nx-twin-panel {
+  background:linear-gradient(145deg,#111d19,#0d1713)!important;border-color:#294238!important;
+}
+.nx-shell[data-theme="dark"] .nx-twin-heading h2,
+.nx-shell[data-theme="dark"] .nx-twin-metrics b,
+.nx-shell[data-theme="dark"] .nx-twin-asset-title h3,
+.nx-shell[data-theme="dark"] .nx-twin-resource-list b { color:#f1f7f3!important; }
+.nx-shell[data-theme="dark"] .nx-twin-heading p,
+.nx-shell[data-theme="dark"] .nx-twin-metrics span,
+.nx-shell[data-theme="dark"] .nx-twin-resource-list span,
+.nx-shell[data-theme="dark"] .nx-twin-note { color:#a0b5aa!important; }
+.nx-shell[data-theme="dark"] .nx-twin-metrics>div,
+.nx-shell[data-theme="dark"] .nx-twin-inspector { background:#182721!important;border-color:#294238!important; }
+.nx-shell[data-theme="dark"] .nx-twin-asset-title { border-color:#294238!important; }
+.nx-shell[data-theme="dark"] .nx-twin-share { border-color:#294238!important; }
+.nx-shell[data-theme="dark"] .nx-twin-share>div { background:#294238; }
+.nx-shell[data-theme="dark"] .nx-theme-toggle { border-color:#36584a; }
+.nx-shell[data-theme="dark"] .nx-live-status { color:#8cebd0; }
+.nx-shell[data-theme="dark"] .nx-scrim { background:rgba(0,0,0,.68); }
+@media(max-width:700px){
+  .nx-theme-toggle { width:38px;padding:0; }
+  .nx-theme-toggle span { display:none; }
+}
+@media(prefers-reduced-motion:reduce){
+  .nx-theme-toggle { transition:none; }
+}
