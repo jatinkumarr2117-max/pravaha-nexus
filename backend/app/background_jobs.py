@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from app.database import session
-from app.uploaded_store import _values, BATCH_SIZE
+from app.uploaded_store import _values, BATCH_SIZE, ensure_tables as ensure_uploaded_tables
 
 log = logging.getLogger("pravaha.upload_worker")
 _started = False
@@ -16,6 +16,7 @@ _start_lock = threading.Lock()
 
 
 def ensure_job_tables():
+    ensure_uploaded_tables()
     with session() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS factory_upload_jobs (
             id TEXT PRIMARY KEY,status TEXT NOT NULL,source TEXT NOT NULL,

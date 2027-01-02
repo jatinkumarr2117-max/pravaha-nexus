@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 from app.main import app, demo_data, validate_frame, analyze
 from app.auth import create_user, get_user_by_email, issue_token
+from app.background_jobs import process_next_job
 import uuid
 
 _test_user = get_user_by_email("ci-admin@example.com")
@@ -34,8 +35,11 @@ def test_upload_uses_normalized_storage_and_readings_endpoint():
     uploaded = client.post("/api/data/upload", files={
         "file": ("factory.csv", csv_data, "text/csv")
     })
-    assert uploaded.status_code == 200
+    assert uploaded.status_code == 202
     assert uploaded.json()["rows"] == len(demo_data(1))
+    job_id = uploaded.json()["job_id"]
+    assert process_next_job() is True
+    assert client.get(f"/api/jobs/{job_id}").json()["status"] == "completed"
 
     page = client.get("/api/data/readings?limit=25&offset=0")
     assert page.status_code == 200
@@ -309,3 +313,34 @@ def test_brevo_sender_does_not_fall_back_to_gmail(monkeypatch):
     assert calls[0][0] == "https://api.brevo.com/v3/smtp/email"
     assert calls[0][1]["api-key"] == "test-brevo-key"
     assert calls[0][2]["to"] == [{"email": "recipient@example.com"}]
+
+
+
+def test_background_upload_job_can_be_polled_to_completion():
+    csv_data = demo_data(1).to_csv(index=False).encode("utf-8")
+    queued = client.post("/api/data/upload", files={
+        "file": ("queued-factory.csv", csv_data, "text/csv")
+    })
+    assert queued.status_code == 202
+    job_id = queued.json()["job_id"]
+    assert client.get(f"/api/jobs/{job_id}").json()["status"] == "queued"
+    assert process_next_job() is True
+    finished = client.get(f"/api/jobs/{job_id}").json()
+    assert finished["status"] == "completed"
+    assert finished["rows"] == len(demo_data(1))
+
+
+def test_unknown_background_job_returns_404():
+    assert client.get("/api/jobs/missing-job").status_code == 404
+
+
+def test_sql_rollups_match_upload_readings():
+    from app.uploaded_store import replace_dataset
+    from app.analytics_store import aggregate_overview
+    frame = demo_data(2)
+    replace_dataset(frame)
+    result = aggregate_overview("factory_uploaded_readings", 90)
+    assert result["rows"] == len(frame)
+    assert abs(result["kpis"]["electricity_kwh"] - round(frame["electricity_kwh"].sum(), 1)) < 0.2
+    assert len(result["machine_summary"]) == frame["machine"].nunique()
+    assert result["hourly"]

@@ -112,12 +112,13 @@ def _restore_dataset() -> bool:
     return DATA is not None
 
 def _active_data() -> pd.DataFrame:
-    global DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT, _UPLOAD_CACHE_UPDATED_AT
+    global DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT, _UPLOAD_CACHE_UPDATED_AT, _OVERVIEW_CACHE
     if DATA is not None and DATA_SOURCE == "uploaded":
         meta = uploaded_metadata()
         version = meta["updated_at"] if meta else None
         if version and version != _UPLOAD_CACHE_UPDATED_AT:
             DATA, _UPLOAD_CACHE_UPDATED_AT = load_uploaded_frame(lookback_days=_analytics_lookback_days())
+            _OVERVIEW_CACHE = None
         return DATA
     if DATA is not None and DATA_SOURCE.startswith("synthetic demo"):
         updated_at = get_synthetic_updated_at()
