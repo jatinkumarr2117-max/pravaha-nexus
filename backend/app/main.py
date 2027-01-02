@@ -14,7 +14,7 @@ from app.intelligence import investigate, recommendations
 from app.verification import create_baseline, compare_with_baseline, verification_history
 from app.auth import AuthMiddleware, router as auth_router
 from app.database import session as db_session, USE_POSTGRES
-from app.demo_store import ensure_seed as ensure_synthetic_seed, load_frame as load_synthetic_frame, get_updated_at as get_synthetic_updated_at
+from app.demo_store import ensure_seed as ensure_synthetic_seed, load_frame as _load_synthetic_frame, get_updated_at as get_synthetic_updated_at
 
 app = FastAPI(title="PRAVAHA NEXUS API", version="1.0.0",
               description="Industrial resource intelligence and optimization decision support.")
@@ -40,6 +40,16 @@ _DATA_LOCK = threading.RLock()
 ELECTRICITY_RATE = 8.0
 DEFAULT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 DEFAULT_MAX_UPLOAD_ROWS = 250_000
+
+def load_synthetic_frame():
+    """Return a bounded dashboard window; full synthetic history remains stored in the DB."""
+    try:
+        days = int(os.getenv("PRAVAHA_ANALYTICS_LOOKBACK_DAYS", "90"))
+    except ValueError as exc:
+        raise RuntimeError("PRAVAHA_ANALYTICS_LOOKBACK_DAYS must be an integer.") from exc
+    if days < 1:
+        raise RuntimeError("PRAVAHA_ANALYTICS_LOOKBACK_DAYS must be at least 1.")
+    return _load_synthetic_frame(lookback_days=days)
 
 def _upload_limits() -> tuple[int, int]:
     try:
