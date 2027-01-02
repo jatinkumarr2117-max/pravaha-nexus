@@ -45,7 +45,7 @@ class Connection:
         return Cursor(self._connection.execute(sql, params))
     def executemany(self, sql: str, seq_of_params):
         if USE_POSTGRES:
-            sql = re.sub(r":([A-Za-z_][A-Za-z0-9_]*)", r"%(\\1)s", sql)
+            sql = re.sub(r":([A-Za-z_][A-Za-z0-9_]*)", r"%(\1)s", sql)
             sql = sql.replace("?", "%s")
         return Cursor(self._connection.executemany(sql, seq_of_params))
     def commit(self):
