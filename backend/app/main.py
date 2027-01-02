@@ -4,6 +4,7 @@ import hmac
 from typing import Any
 import json
 import os
+import threading
 from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
@@ -33,7 +34,22 @@ _DEMO_CACHE_UPDATED_AT: str | None = None
 # Per-process caches: avoid re-reading and JSON-decoding the full dataset from Neon
 # and re-running the complete pandas analysis for every dashboard/API request.
 _OVERVIEW_CACHE: dict[str, Any] | None = None
+# A single-process lock prevents concurrent requests from duplicating expensive
+# cache refreshes or observing a half-replaced in-memory dataset.
+_DATA_LOCK = threading.RLock()
 ELECTRICITY_RATE = 8.0
+DEFAULT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+DEFAULT_MAX_UPLOAD_ROWS = 250_000
+
+def _upload_limits() -> tuple[int, int]:
+    try:
+        max_bytes = int(os.getenv("PRAVAHA_MAX_UPLOAD_BYTES", str(DEFAULT_MAX_UPLOAD_BYTES)))
+        max_rows = int(os.getenv("PRAVAHA_MAX_UPLOAD_ROWS", str(DEFAULT_MAX_UPLOAD_ROWS)))
+    except ValueError as exc:
+        raise HTTPException(500, "Upload limits are misconfigured.") from exc
+    if max_bytes < 1024 or max_rows < 1:
+        raise HTTPException(500, "Upload limits must be positive and at least 1 KB.")
+    return max_bytes, max_rows
 
 def _init_dataset_table() -> None:
     with db_session() as db:
@@ -158,8 +174,11 @@ def analyze(frame: pd.DataFrame) -> dict[str, Any]:
         electricity_kwh=("electricity_kwh", "sum"), water_liters=("water_liters", "sum"),
         fuel_kg=("fuel_kg", "sum"), production_output=("production_output", "sum"),
         readings=("machine", "size")).reset_index()
-    grouped["sec_kwh_per_unit"] = grouped.apply(
-        lambda r: round(r.electricity_kwh / r.production_output, 3) if r.production_output > 0 else None, axis=1)
+    grouped["sec_kwh_per_unit"] = np.where(
+        grouped["production_output"] > 0,
+        (grouped["electricity_kwh"] / grouped["production_output"]).round(3),
+        np.nan,
+    )
     alerts = []
     for machine, g in df.groupby("machine"):
         run = g[g["operating_status"].str.upper() == "RUNNING"]
@@ -283,34 +302,43 @@ async def upload_data(file: UploadFile = File(...)):
     name = (file.filename or "").lower()
     if not name.endswith((".csv", ".xlsx")):
         raise HTTPException(415, "Upload a .csv or .xlsx file.")
-    raw = await file.read()
+    max_bytes, max_rows = _upload_limits()
+    # UploadFile is spooled by Starlette, but read() without a limit would still
+    # copy an arbitrarily large upload into this worker's RAM.
+    raw = await file.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise HTTPException(413, f"Upload exceeds the {max_bytes // (1024 * 1024)} MB limit. Split the dataset into smaller files.")
     try:
         frame = pd.read_excel(BytesIO(raw)) if name.endswith(".xlsx") else pd.read_csv(BytesIO(raw))
     except Exception as exc:
-        raise HTTPException(400, f"Could not read file: {exc}") from exc
+        raise HTTPException(400, "Could not read the uploaded file. Check that it is a valid CSV or XLSX.") from exc
+    if len(frame) > max_rows:
+        raise HTTPException(413, f"Upload contains {len(frame):,} rows; the current limit is {max_rows:,}. Split the dataset into smaller files.")
     errors = validate_frame(frame)
     if errors:
         raise HTTPException(422, detail={"errors": errors})
     global _OVERVIEW_CACHE
-    DATA, DATA_SOURCE = frame, "uploaded"
-    _OVERVIEW_CACHE = None
-    _persist_dataset(DATA, DATA_SOURCE)
+    with _DATA_LOCK:
+        _persist_dataset(frame, "uploaded")
+        DATA, DATA_SOURCE = frame, "uploaded"
+        _OVERVIEW_CACHE = None
     return {"message": "Dataset accepted and saved.", "rows": len(frame), "source": DATA_SOURCE}
 
 @app.get("/api/analytics/overview")
 def overview():
     global _OVERVIEW_CACHE, DATA, DATA_SOURCE, _DEMO_CACHE_UPDATED_AT
-    frame = _active_data()  # Restore an uploaded dataset before considering demo refreshes.
-    if DATA_SOURCE.startswith("synthetic demo"):
-        latest_version = get_synthetic_updated_at()
-        if latest_version and latest_version != _DEMO_CACHE_UPDATED_AT:
-            DATA, _DEMO_CACHE_UPDATED_AT = load_synthetic_frame()
-            DATA_SOURCE = "synthetic demo (daily auto-refresh)"
-            frame = DATA
-            _OVERVIEW_CACHE = None
-    if _OVERVIEW_CACHE is None:
-        _OVERVIEW_CACHE = analyze(frame)
-    return _OVERVIEW_CACHE
+    with _DATA_LOCK:
+        frame = _active_data()  # Restore an uploaded dataset before considering demo refreshes.
+        if DATA_SOURCE.startswith("synthetic demo"):
+            latest_version = get_synthetic_updated_at()
+            if latest_version and latest_version != _DEMO_CACHE_UPDATED_AT:
+                DATA, _DEMO_CACHE_UPDATED_AT = load_synthetic_frame()
+                DATA_SOURCE = "synthetic demo (daily auto-refresh)"
+                frame = DATA
+                _OVERVIEW_CACHE = None
+        if _OVERVIEW_CACHE is None:
+            _OVERVIEW_CACHE = analyze(frame)
+        return _OVERVIEW_CACHE
 
 @app.get("/api/alerts")
 def alerts():
