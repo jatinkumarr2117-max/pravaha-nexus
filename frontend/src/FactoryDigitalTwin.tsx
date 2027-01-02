@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Factory, Zap, Waves, Flame, Gauge, RotateCcw, Maximize2 } from "lucide-react";
+import { Zap, Waves, Flame, Gauge, RotateCcw, Maximize2 } from "lucide-react";
 
 type Machine = { machine: string; department: string; electricity_kwh: number; water_liters: number; fuel_kg: number; production_output: number; sec_kwh_per_unit?: number | null };
 type Alert = { machine: string; severity: string; category: string };
@@ -125,21 +125,37 @@ function TwinScene({ machines, alerts, selected, onSelect, reset }: { machines: 
       const baseMat = mat(signal ? 0x82602f : 0x35594c);
       const base = box(group,2.8,.14,2.45,0,.13,0,baseMat); bases.push(base);
       box(group,2.25,.22,1.65,0,.3,0,dark);
-      // Industrial equipment: alternating enclosed machines, tanks and conveyor units.
-      if (i%3===0) {
+      // Illustrative equipment geometry selected by asset type, not array order.
+      const name=machine.machine.toLowerCase();
+      if (/tower|boiler|chiller|treatment|plant|tank|furnace|oven/.test(name)) {
+        cylinder(group,.67,1.3,0,1.02,0,body);
+        cylinder(group,.71,.12,0,1.69,0,metal);
+        cylinder(group,.22,.24,0,1.86,0,gold);
+        for(const y of [.52,1.38]) cylinder(group,.69,.06,0,y,0,metal);
+        box(group,.38,.65,.45,.85,.65,0,dark);
+      } else if (/conveyor|packag|wash|rolling/.test(name)) {
+        box(group,2.15,.28,1.1,0,.72,0,body);
+        for(let k=0;k<10;k++) box(group,.11,.07,1.03,-.92+k*.205,.9,0,metal);
+        box(group,.5,.72,.65,-.65,1.18,0,body);
+        for(const z of [-.57,.57]) box(group,2.2,.1,.08,0,.91,z,gold);
+      } else if (/pump|fan|compressor|generator/.test(name)) {
+        box(group,1.8,.22,1.15,0,.48,0,dark);
+        const motor=cylinder(group,.44,1.15,0,.98,0,body);
+        motor.rotation.z=Math.PI/2;
+        for(let k=0;k<5;k++){
+          const ring=cylinder(group,.46,.055,-.45+k*.22,.98,0,metal);
+          ring.rotation.z=Math.PI/2;
+        }
+        cylinder(group,.2,.48,.65,1.05,0,gold);
+      } else if (/lighting|circuit/.test(name)) {
+        box(group,1.45,1.2,.65,0,1,0,body);
+        box(group,1.25,.9,.06,0,1,.36,dark);
+        for(let k=0;k<3;k++) box(group,.19,.19,.07,-.38+k*.38,1.2,.4,green);
+      } else {
         box(group,1.7,1.05,1.15,0,.91,0,body);
         box(group,1.8,.12,1.25,0,1.48,0,metal);
         box(group,.85,.55,.04,0,.95,.59,dark);
         for(let k=0;k<4;k++) box(group,.12,.38,.045,-.57+k*.38,.93,.62,metal);
-      } else if(i%3===1) {
-        cylinder(group,.67,1.25,0,.99,0,body);
-        cylinder(group,.7,.12,0,1.65,0,metal);
-        cylinder(group,.16,.28,0,1.83,0,gold);
-        box(group,.38,.65,.45,.85,.65,0,dark);
-      } else {
-        box(group,2,.3,1.1,0,.65,0,body);
-        for(let k=0;k<8;k++) box(group,.12,.07,1.02,-.84+k*.24,.84,0,metal);
-        box(group,.55,.8,.65,-.55,1.1,0,body);
       }
       cylinder(group,.09,.35,.9,.58,.65,metal);
       cylinder(group,.13,.12,.9,.81,.65,signal?amber:green);
@@ -219,7 +235,7 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
       <div className="nt-stage">
         <div className="nt-tools"><span><Maximize2 size={12}/> FACILITY VIEW</span><button onClick={()=>setReset(v=>v+1)}><RotateCcw size={13}/> Reset view</button></div>
         {machines.length ? <TwinScene machines={machines} alerts={alerts} selected={selected} onSelect={setSelected} reset={reset}/> : <p style={{padding:24,color:"#d3e8d9"}}>Load factory data to populate the model.</p>}
-        <div className="nt-tools">Drag to rotate · Scroll to zoom · Select equipment by name</div>
+        <div className="nt-tools">Drag to rotate · Scroll to zoom · Select equipment in the model or dropdown</div>
       </div>
       <aside className="nt-info">{active ? <>
         <span className="nt-badge">{hasSignal(active)?"Active signal":"Normal"}</span>
@@ -231,6 +247,11 @@ export default function FactoryDigitalTwin({ machines, alerts }: { machines: Mac
         <p>Equipment placement and shapes are illustrative; resource values come from the active dataset.</p>
       </>:<p>No assets loaded.</p>}</aside>
     </div>
-    <div className="nt-assets" aria-label="Select equipment">{machines.map((m,i)=><button key={m.machine+i} aria-pressed={selected===i} onClick={()=>setSelected(i)}><Factory size={12} style={{verticalAlign:"middle",marginRight:5}}/>{m.machine}</button>)}</div>
+    {machines.length > 0 && <label style={{display:"flex",alignItems:"center",gap:12,marginTop:14,color:"var(--nt-muted)",fontSize:13}}>
+      Inspect equipment
+      <select value={selected} onChange={e=>setSelected(Number(e.target.value))} style={{padding:"9px 12px",borderRadius:8,border:"1px solid var(--nt-line)",background:"var(--nt-bg)",color:"var(--nt-text)",maxWidth:"100%"}}>
+        {machines.map((m,i)=><option key={m.machine+i} value={i}>{m.machine}</option>)}
+      </select>
+    </label>}
   </section>;
 }
