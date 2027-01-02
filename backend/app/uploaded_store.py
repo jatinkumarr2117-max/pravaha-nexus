@@ -103,7 +103,9 @@ def load_frame(lookback_days: int | None = 90) -> tuple[pd.DataFrame | None, str
         rows = db.execute(sql, params).fetchall()
         meta = db.execute("SELECT updated_at FROM factory_uploaded_meta WHERE id=1").fetchone()
     if not rows:
-        return None, (meta["updated_at"] if meta else None)
+        if meta:
+            return pd.DataFrame(columns=COLUMNS), meta["updated_at"]
+        return None, None
     return pd.DataFrame.from_records((dict(row) for row in rows), columns=COLUMNS), (meta["updated_at"] if meta else None)
 
 
