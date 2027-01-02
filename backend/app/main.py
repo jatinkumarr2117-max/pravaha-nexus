@@ -11,6 +11,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.intelligence import investigate, recommendations
+from app.detective_demo import build_accuracy_proof, explain_investigation
 from app.verification import create_baseline, compare_with_baseline, verification_history
 from app.auth import AuthMiddleware, router as auth_router
 from app.database import session as db_session, USE_POSTGRES
@@ -441,7 +442,13 @@ def intelligence_investigate(machine: str | None = None):
     available = set(frame["machine"].astype(str).unique())
     if machine and machine not in available:
         raise HTTPException(404, f"Machine '{machine}' was not found in the active dataset.")
-    return investigate(frame, machine)
+    return explain_investigation(investigate(frame, machine))
+
+
+@app.get("/api/demo/detective-proof")
+def detective_accuracy_proof():
+    """Return reproducible labelled synthetic fault-detection metrics and demo story."""
+    return build_accuracy_proof()
 
 
 @app.get("/api/recommendations")
