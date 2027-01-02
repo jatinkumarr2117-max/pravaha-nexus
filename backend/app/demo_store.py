@@ -159,17 +159,30 @@ def ensure_seed(days: int = 90, today: date | None = None) -> int:
     return inserted
 
 
-def load_frame() -> tuple[pd.DataFrame | None, str | None]:
+def load_frame(lookback_days: int | None = None) -> tuple[pd.DataFrame | None, str | None]:
+    """Load a bounded analytics window while retaining the complete history in PostgreSQL.
+
+    Pass None only for explicit full-history exports/tests. Dashboard callers should
+    supply a finite lookback so process memory does not grow with database age.
+    """
+    if lookback_days is not None and lookback_days < 1:
+        raise ValueError("lookback_days must be at least 1")
     ensure_tables()
     with db_session() as db:
-        rows = db.execute("""SELECT timestamp,department,machine,electricity_kwh,water_liters,fuel_kg,
+        query = """SELECT timestamp,department,machine,electricity_kwh,water_liters,fuel_kg,
             production_output,operating_status,temperature_c
-            FROM factory_demo_readings ORDER BY timestamp,machine""").fetchall()
+            FROM factory_demo_readings"""
+        params: tuple[Any, ...] = ()
+        if lookback_days is not None:
+            cutoff = (datetime.now(timezone.utc).date() - timedelta(days=lookback_days - 1)).isoformat()
+            query += " WHERE timestamp >= ?"
+            params = (cutoff,)
+        query += " ORDER BY timestamp,machine"
+        rows = db.execute(query, params).fetchall()
         meta = db.execute("SELECT updated_at FROM factory_demo_meta WHERE id=1").fetchone()
     if not rows:
         return None, None
     return pd.DataFrame.from_records((dict(row) for row in rows), columns=COLUMNS), (meta["updated_at"] if meta else None)
-
 
 def status() -> dict[str, Any]:
     ensure_tables()
