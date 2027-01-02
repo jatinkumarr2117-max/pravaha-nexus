@@ -9,7 +9,7 @@ import {
   Activity, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3,
   BrainCircuit, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Command,
   Factory, FileUp, Flame, Gauge, Leaf, Menu, RefreshCw, Search, Settings2, Database,
-  ShieldCheck, Sparkles, TrendingDown, Waves, X, Zap, LogOut
+  ShieldCheck, Sparkles, TrendingDown, Waves, X, Zap, LogOut, Sun, Moon
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -106,6 +106,15 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     return nav.find(item => item.label.toLowerCase().replace(/ /g, "-") === slug)?.label || "Overview";
   });
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    const saved = localStorage.getItem("pravaha_theme");
+    return saved === "light" ? "light" : "dark";
+  });
+
+  useEffect(() => {
+    localStorage.setItem("pravaha_theme", theme);
+    document.documentElement.dataset.pravahaTheme = theme;
+  }, [theme]);
   useEffect(() => {
     const syncTab = () => {
       const slug = window.location.pathname.slice(1);
@@ -355,7 +364,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     "";
 
   return (
-    <div className="nx-shell">
+    <div className="nx-shell" data-theme={theme}>
       <AnimatePresence>
         {!!loadingLabel && (
           <motion.div
@@ -617,6 +626,17 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           </div>
 
           <div className="nx-top-actions">
+            <button
+              className="nx-theme-toggle"
+              type="button"
+              onClick={() => setTheme(current => current === "dark" ? "light" : "dark")}
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+            </button>
+
             <div className="nx-live-status">
               <span className="nx-pulse-dot" />
               LIVE MONITORING
