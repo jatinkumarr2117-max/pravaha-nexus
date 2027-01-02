@@ -63,6 +63,7 @@ type Data = {
 
 type Tab =
   | "Overview"
+  | "Factory Digital Twin"
   | "Resources"
   | "Signals"
   | "AI Detective"
@@ -73,6 +74,7 @@ type Tab =
 
 const nav: { label: Tab; icon: any; hint: string }[] = [
   { label: "Overview", icon: Gauge, hint: "Your plant at a glance" },
+  { label: "Factory Digital Twin", icon: Factory, hint: "Explore the interactive plant model" },
   { label: "Resources", icon: Waves, hint: "Consumption and assets" },
   { label: "Signals", icon: Activity, hint: "Anomalies and evidence" },
   { label: "AI Detective", icon: BrainCircuit, hint: "Investigate root causes" },
@@ -986,6 +988,17 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                         </div>
                       </section>
                     </>
+                  )}
+
+                  {tab === "Factory Digital Twin" && (
+                    <motion.div
+                      initial={{ opacity: 0, clipPath: "inset(0 0 100% 0)" }}
+                      animate={{ opacity: 1, clipPath: "inset(0 0 0% 0)" }}
+                      transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                      className="nx-twin-page-reveal"
+                    >
+                      <FactoryDigitalTwin machines={data.machine_summary} alerts={data.alerts} />
+                    </motion.div>
                   )}
 
                   {tab === "Data" && (
